@@ -6,8 +6,11 @@ Who goes in:
   outgroups and references  AADR group labels from config.py (FAIL/CRITICAL individuals dropped)
   the report's four sources the individuals the NNLS used (data/processed/samples.parquet, groups in
                             gpbayes.config.ANCESTRY_SOURCES), so qpAdm and NNLS share their reference people
-  targets                   the radiocarbon-dated genomes of each target group, i.e. exactly the individuals
+  group targets             the radiocarbon-dated genomes of each target group, i.e. exactly the individuals
                             whose NNLS proportions compare.py averages
+  single-genome targets     one AADR individual each, under its own label (and removed from any source)
+  "Me"                      if the module asks for it: the consumer genome in interface/local.json, called on the
+                            HO SNPs (strand-ambiguous SNPs dropped), written only to the git-ignored data/qpadm/
 
 Writes data/qpadm/<module>.{geno,snp,ind} (autosomes, 9 = missing) and data/qpadm/<module>.json.
 Needs the raw AADR files in data/aadr/ (see data/README.md).
@@ -16,68 +19,118 @@ from __future__ import annotations
 
 import json
 import sys
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
 import config as C  # noqa: E402
 
+from gpbayes.consumer import AMBIGUOUS, read_consumer  # noqa: E402
 from gpbayes.genotypes import GENO, SNP, read_tgeno  # noqa: E402
-from gpbayes.paths import DATA_DIR, SAMPLES_PATH  # noqa: E402
+from gpbayes.paths import DATA_DIR, ROOT, SAMPLES_PATH  # noqa: E402
 
 OUT = DATA_DIR / "qpadm"
 
 
+def targets_of(module: dict) -> tuple[list[str], dict[str, str]]:
+    """(group targets, {label: gid} single-genome targets)."""
+    t = module["targets"]
+    if isinstance(t, str):
+        return targets_of(C.MODULES[t])
+    if isinstance(t, dict):
+        return [], dict(t)
+    return list(t), {}
+
+
 def individuals(module: dict) -> pd.DataFrame:
-    """One row per individual: gid, AADR row, population label."""
+    """One row per AADR individual: gid, row in the AADR files, population label."""
+    groups, singles = targets_of(module)
     anno = pd.read_csv(GENO.with_suffix(".anno"), sep="\t", dtype=str, usecols=[0, 14, 47])
     anno.columns = ["gid", "group", "assess"]
     anno["row"] = np.arange(len(anno))
+    gid_row = dict(zip(anno.gid, anno.row))
     anno = anno[~anno.assess.str.contains("FAIL|CRITICAL", na=False)]
-    fixed = {**C.OUTGROUPS, **{k: v for k, v in C.REFERENCES.items() if k in module["right"]}}
+
+    refs = [p for p in module["pool"] + module["right"] if p in C.REFERENCES]
+    fixed = {**C.OUTGROUPS, **{p: C.REFERENCES[p] for p in refs}}
     g2p = {g: p for p, gs in fixed.items() for g in gs}
     parts = [anno[anno.group.isin(g2p)].assign(pop=lambda x: x.group.map(g2p))[["gid", "row", "pop"]]]
 
     s = pd.read_parquet(SAMPLES_PATH)
-    for name in module["pool"]:   # the report's sources: the NNLS reference individuals
-        sel = s[s.group.isin(C.PAPER_SOURCES[name])]
-        parts.append(pd.DataFrame(dict(gid=sel.gid, row=sel.row, pop=name)))
-    tg = s[(s.set == "direct") & s.group.isin(module["targets"])]
+    for name in module["pool"] + module["right"]:   # the report's sources: the NNLS reference individuals
+        if name in C.PAPER_SOURCES:
+            sel = s[s.group.isin(C.PAPER_SOURCES[name])]
+            parts.append(pd.DataFrame(dict(gid=sel.gid, row=sel.row, pop=name)))
+    tg = s[(s.set == "direct") & s.group.isin(groups)]
     parts.append(pd.DataFrame(dict(gid=tg.gid, row=tg.row, pop=tg.group)))
 
     ind = pd.concat(parts, ignore_index=True)
+    ind = ind[~ind.gid.isin(singles.values())]       # a single-genome target leaves any source it was in
+    ind = pd.concat([ind, pd.DataFrame(dict(gid=list(singles.values()),
+                                            row=[gid_row[g] for g in singles.values()],
+                                            pop=list(singles.values())))], ignore_index=True)
     dup = ind.gid.duplicated(keep=False)
     if dup.any():
         raise ValueError(f"individuals in more than one population: {sorted(ind.gid[dup].unique())[:10]}")
     return ind
 
 
+def consumer_column(snp: pd.DataFrame) -> tuple[np.ndarray, dict]:
+    """The user's genome as EIGENSTRAT codes (copies of the .snp file's first allele; 9 = missing)."""
+    cfg = json.loads((ROOT / "interface" / "local.json").read_text())
+    df = read_consumer(cfg["default_file"])
+    idx = pd.Series(np.arange(len(snp)), index=snp.id.values)
+    j = df.rsid.map(idx)
+    hit = j.notna().values
+    j = j[hit].astype(int).values
+    g1, g2 = df.g1.values[hit], df.g2.values[hit]
+    a1, a2 = snp.a1.values[j], snp.a2.values[j]
+    amb = np.array([frozenset((x, y)) in AMBIGUOUS for x, y in zip(a1, a2)])
+    ok = ((g1 == a1) | (g1 == a2)) & ((g2 == a1) | (g2 == a2)) & ~amb
+    col = np.full(len(snp), 9, np.uint8)
+    col[j[ok]] = (g1[ok] == a1[ok]).astype(np.uint8) + (g2[ok] == a1[ok]).astype(np.uint8)
+    return col, dict(consumer_snps_used=int(ok.sum()))
+
+
 def main(name: str) -> None:
     module = C.MODULES[name]
+    groups, singles = targets_of(module)
     OUT.mkdir(parents=True, exist_ok=True)
     ind = individuals(module)
-    counts = ind["pop"].value_counts()
-    missing = [p for p in list(C.OUTGROUPS) + module["right"] + module["pool"] + module["targets"] if p not in counts]
-    if missing:
-        raise ValueError(f"no individuals for: {missing}")
-    print(counts.to_string(), flush=True)
 
     snp = pd.read_csv(SNP, sep=r"\s+", header=None, names=["id", "chr", "cm", "bp", "a1", "a2"])
     auto = snp.chr.astype(str).isin([str(i) for i in range(1, 23)]).values
-    G = read_tgeno(ind.row.values)[:, auto]           # n x m, 3 = missing
+    G = read_tgeno(ind.row.to_numpy(dtype=np.int64))[:, auto].astype(np.uint8)   # n x m, 3 = missing
     G[G == 3] = 9
-    lines = (G.T.astype(np.uint8) + ord("0")).view("S1").reshape(G.shape[1], G.shape[0])
+    info = {}
+    if module.get("consumer"):
+        col, info = consumer_column(snp[auto].reset_index(drop=True))
+        G = np.vstack([G, col[None, :]])
+        ind = pd.concat([ind, pd.DataFrame(dict(gid=["Me"], row=[-1], pop=["Me"]))], ignore_index=True)
+        print(f"Me: {info['consumer_snps_used']:,} HO autosomal SNPs called", flush=True)
+
+    counts = ind["pop"].value_counts()
+    target_pops = groups + list(singles.values()) + (["Me"] if module.get("consumer") else [])
+    missing = [p for p in list(C.OUTGROUPS) + module["right"] + module["pool"] + target_pops if p not in counts]
+    if missing:
+        raise ValueError(f"no individuals for: {missing}")
+
+    lines = (G.T + ord("0")).astype(np.uint8)
     with open(OUT / f"{name}.geno", "wb") as fh:
         for row in lines:
             fh.write(row.tobytes() + b"\n")
     snp[auto].to_csv(OUT / f"{name}.snp", sep="\t", header=False, index=False)
     ind.assign(sex="U")[["gid", "sex", "pop"]].to_csv(OUT / f"{name}.ind", sep="\t", header=False, index=False)
 
+    labels = {g: g for g in groups} | {v: k for k, v in singles.items()} | ({"Me": "(Personal) Me!"} if module.get("consumer") else {})
     spec = dict(module=name, prefix=str(OUT / name), outgroups=list(C.OUTGROUPS), right=module["right"],
-                pool=module["pool"], paper_model=module["paper_model"], targets=module["targets"],
-                p_accept=C.P_ACCEPT, n=counts.to_dict())
-    (OUT / f"{name}.json").write_text(json.dumps(spec, indent=1))
+                pool=module["pool"], paper_model=module.get("paper_model"), max_sources=module["max_sources"],
+                targets=target_pops, labels=labels, per_target=bool(singles or module.get("consumer")),
+                p_accept=C.P_ACCEPT, n=counts.to_dict(), **info)
+    (OUT / f"{name}.json").write_text(json.dumps(spec, indent=1, ensure_ascii=False))
     print(f"wrote {len(ind)} individuals x {int(auto.sum())} SNPs to {OUT}/{name}.*", flush=True)
 
 

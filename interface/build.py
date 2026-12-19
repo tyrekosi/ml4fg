@@ -169,6 +169,10 @@ def main() -> None:
                      *[round(float(v), 3) for v in e["pcs"]], N_FOLDS])
     (out_dir / "samples.json").write_text(json.dumps(rows, separators=(",", ":")))
 
+    from admixture import build as build_admixture   # NNLS splits + accepted qpAdm models
+    n_fit = build_admixture(dr, out_dir, {e["gid"] for e in extras})
+    print(f"admixture.json: qpAdm fits for {n_fit} genomes/groups", flush=True)
+
     stale = out_dir / "field.bin"  # full-data field from earlier builds: not held out, no longer used
     if stale.exists():
         stale.unlink()
