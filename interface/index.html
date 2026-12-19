@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GP-Bayes demo</title>
+<style>
+  :root{
+    --flat:#1F6FB2; --spatial:#C8521E;            /* categorical pair, validated for CVD separation */
+    --ink:#16181d; --mid:#5b6472; --faint:#9aa3b0; --rule:#e3e7ec; --surface:#ffffff; --panel:#f7f8fa;
+    --warn:#8a5a00; --warnbg:#fdf6e7;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+       color:var(--ink);background:var(--surface)}
+  header{padding:22px 28px 16px;border-bottom:1px solid var(--rule)}
+  h1{margin:0 0 4px;font-size:21px;letter-spacing:-.01em}
+  .sub{color:var(--mid);font-size:13.5px;max-width:78ch}
+  .wrap{padding:20px 28px 56px;max-width:1240px}
+  .bar{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:6px}
+  label{display:block;font-size:11.5px;text-transform:uppercase;letter-spacing:.055em;color:var(--mid);margin-bottom:4px}
+  input,select,button{font:inherit;padding:7px 10px;border:1px solid var(--rule);border-radius:7px;background:#fff;color:var(--ink)}
+  input{min-width:260px} button{cursor:pointer;background:var(--panel)} button:hover{background:#eef1f5}
+  button.primary{background:var(--ink);color:#fff;border-color:var(--ink)}
+  /* ---- individual picker ---- */
+  .combo{position:relative}
+  .combo input{width:100%}
+  /* wider than the input: the site name is the useful part and must not be truncated away */
+  #hits{position:absolute;z-index:40;left:0;top:calc(100% + 4px);margin:0;padding:4px;
+        min-width:100%;width:max(100%,430px);list-style:none;max-height:330px;overflow-y:auto;
+        background:var(--surface);border:1px solid var(--rule);border-radius:9px;
+        box-shadow:0 8px 24px rgba(16,24,40,.12)}
+  #hits[hidden]{display:none}
+  #hits li{padding:7px 9px;border-radius:6px;cursor:pointer;line-height:1.3}
+  #hits li[aria-selected="true"]{background:var(--panel)}
+  #hits li .top{display:flex;gap:10px;justify-content:space-between;align-items:baseline}
+  #hits li .gid{font-weight:600;font-size:13.5px}
+  #hits li .bp{white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--mid);font-size:12.5px}
+  #hits li .grp{color:var(--mid);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #hits li .loc{color:var(--faint);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #hits li .why{color:var(--flat);font-size:12px;margin-top:2px}   /* not .note: that is the callout box */
+  #hits mark{background:#fdf2c8;color:inherit;border-radius:2px}
+  #hits .empty{padding:8px 9px;color:var(--mid);font-size:13px}
+  .hint{color:var(--faint);font-size:12.5px;margin:2px 0 14px}
+  .results{display:none;grid-template-columns:1fr 1fr;gap:22px;margin-top:18px}
+  .card{border:1px solid var(--rule);border-radius:10px;padding:16px 18px;background:var(--surface)}
+  .card h2{margin:0 0 2px;font-size:14.5px}
+  .card .q{color:var(--mid);font-size:12.5px;margin-bottom:12px}
+  .full{grid-column:1/-1}
+  table{border-collapse:collapse;width:100%;font-size:13px} td,th{text-align:left;padding:3px 10px 3px 0}
+  th{font-weight:600;color:var(--mid)} .num{font-variant-numeric:tabular-nums}
+  .swatch{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px;vertical-align:baseline}
+  .note.warn{background:#fdecea;border-left-color:#b42318}
+  .note{background:var(--warnbg);border-left:3px solid var(--warn);padding:9px 12px;border-radius:0 6px 6px 0;
+        font-size:12.5px;color:#4a3a14;margin-top:12px}
+  .note b{color:var(--warn)}
+  #err{display:none;background:#fdeeee;border-left:3px solid #b3261e;padding:9px 12px;border-radius:0 6px 6px 0;
+       font-size:13px;color:#7c1d18;margin:12px 0}
+  canvas{width:100%;height:auto;display:block;border-radius:6px;cursor:crosshair}
+  .legend{display:flex;gap:16px;font-size:12.5px;color:var(--mid);margin-top:8px;flex-wrap:wrap;align-items:center}
+  .ramp{height:9px;width:120px;border-radius:2px;display:inline-block;vertical-align:middle}
+  .src{float:right;font-size:11px;font-weight:500;color:var(--faint);margin-top:2px;cursor:help}
+  .src.gp{color:var(--flat)}
+  .pill{display:inline-block;padding:1px 7px;border-radius:99px;background:var(--panel);font-size:11.5px;color:var(--mid)}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  details{margin-top:10px} summary{cursor:pointer;font-size:12.5px;color:var(--mid)}
+  .results.on{display:grid}
+  /* ---- date slider on the origin map ---- */
+  .slider{margin-top:12px}
+  .slider-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+  .slider-head label{margin:0;text-transform:none;letter-spacing:0;font-size:12.5px;color:var(--mid)}
+  .slider output{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink)}
+  .slider input[type=range]{width:100%;margin:7px 0 2px;padding:0;accent-color:var(--flat);
+                            border:0;background:none;cursor:pointer}
+  .slider-ends{display:flex;justify-content:space-between;font-size:11.5px;color:var(--faint);
+               font-variant-numeric:tabular-nums}
+  .slider-ends #tmark{color:var(--spatial)}
+  /* ---- ancestry-space panel ---- */
+  .pcarow{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(240px,1fr);gap:18px;align-items:start}
+  @media (max-width:860px){.pcarow{grid-template-columns:1fr}}
+  #pca{width:100%;height:auto;border-radius:8px}
+  #pcalegend{flex-wrap:wrap}
+  #pcalegend .k{cursor:default;display:inline-flex;align-items:center;gap:5px}
+  #pcalegend .k.dim{opacity:.35}
+  #nbrs h3{font-size:12.5px;text-transform:uppercase;letter-spacing:.055em;color:var(--mid);
+           margin:0 0 6px;font-weight:600}
+  #nbrs table{margin:0 0 14px}
+  #nbrs td{padding:2px 0}
+  #nbrs .d{color:var(--faint);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+  .balance{display:flex;height:7px;border-radius:99px;overflow:hidden;margin:4px 0 8px}
+  .balance i{display:block}
+  /* ---- layer tabs ---- */
+  .tabs{display:flex;gap:4px;margin:4px 0 10px;flex-wrap:wrap}
+  .tabs button{font-size:12.5px;padding:4px 10px;border-radius:99px;border:1px solid var(--rule);
+               background:var(--surface);color:var(--mid);cursor:pointer}
+  .tabs button[aria-selected="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+  .key-line{display:inline-block;width:14px;height:0;border-top:1.5px solid var(--ink);
+            vertical-align:middle;margin-right:2px}
+</style>
+</head>
+<body>
+<header>
+  <h1>GP-Bayes — what a <em>field</em> gives you that a date predictor doesn't</h1>
+  <p class="sub">A random forest on the same inputs predicts dates more accurately than GP-Bayes (report §Results).
+  What the field adds is a <strong>likelihood</strong>: a full curve over dates that can have several peaks, the same
+  field read as a map, and the counterfactual "same genome, somewhere else". This page is for inspecting those —
+  including where they mislead.</p>
+  <p class="q" style="font-size:12.5px;color:var(--mid)">Panels labelled <span style="color:var(--flat);font-weight:500">GP-Bayes</span>
+  need our model. The others would look the same with any method. Hover a label for why.</p>
+</header>
+
+<div class="wrap">
+  <div class="bar">
+    <div>
+      <label for="q">AADR individual</label>
+      <div class="combo">
+        <input id="q" placeholder="search a name, group or site — e.g. Motya, Verteba, I22232"
+               autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list"
+               aria-controls="hits" aria-haspopup="listbox">
+        <ul id="hits" role="listbox" aria-label="Matching individuals" hidden></ul>
+      </div>
+    </div>
+    <div>
+      <label for="file">…or a consumer DNA file</label>
+      <input id="file" placeholder="/path/to/23andMe_or_AncestryDNA.txt" autocomplete="off">
+    </div>
+    <button class="primary" id="go">Analyse</button>
+  </div>
+  <p class="hint">The file is read from this machine and never uploaded; the server listens on 127.0.0.1 only.
+     Click the map to move the assumed findspot.</p>
+
+  <div id="err"></div>
+
+  <div class="results" id="res">
+    <div class="card full" id="who"></div>
+
+    <div class="card full">
+      <h2>Where does this genome sit? <span class="pill">the ancestry space itself</span><span class="src" title="A plot of the data. Any method could show this.">data view</span></h2>
+      <p class="q">Everything below follows from this picture. Each dot is one individual on two principal
+         components; ancient ones are shaded by period, present-day ones are grey. A date comes out where it
+         does because the genome lands among individuals of roughly that age — so it is worth seeing whether
+         it lands inside a cloud, between two, or outside them all.</p>
+      <div class="pcarow">
+        <div>
+          <canvas id="pca" width="620" height="460" aria-label="Principal component scatter by period"></canvas>
+          <div class="legend" id="pcalegend"></div>
+          <div class="legend" style="margin-top:2px">
+            <label for="pcpair" style="text-transform:none;letter-spacing:0;margin:0">Components</label>
+            <select id="pcpair"></select>
+            <span class="q" style="margin:0">Hover a period to isolate it.</span>
+          </div>
+        </div>
+        <div id="nbrs"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>When? <span class="pill">p(date | ancestry, place)</span><span class="src gp" title="A full curve over dates, which can have several peaks. A random forest gives one number.">GP-Bayes</span></h2>
+      <p class="q">The posterior over date at the assumed findspot. Peaks are listed because the median can sit
+         between them, in a valley the model thinks is unlikely.</p>
+      <svg id="post" viewBox="0 0 560 244" width="100%" role="img" aria-label="Posterior over date"></svg>
+      <div class="legend">
+        <span><span class="swatch" style="background:var(--flat)"></span>ancestry alone</span>
+        <span><span class="swatch" style="background:var(--spatial)"></span><span title="A KDE over the dates of the SEQUENCED individuals near here - which periods aDNA studies have sampled, not which periods were occupied. Swapping in a prior built from 69,313 excavation radiocarbon dates (p3k14c, IntCal20-calibrated) makes dating WORSE than no prior at all: 959 y vs 892 y flat vs 826 y with this one. See studies/priors_p3k14c/evaluate.py." style="cursor:help;border-bottom:1px dotted var(--faint)">ancestry + which dates our dataset samples near here</span></span>
+      </div>
+      <div id="peaks"></div>
+    </div>
+
+    <div class="card">
+      <h2>Where? <span class="pill">p(place | ancestry, date)</span><span class="src" title="This is the question mobest asks, on the same kind of field. A date predictor cannot answer it.">also in mobest</span></h2>
+      <p class="q">The origin search: where this ancestry fits at the date below. This is the question
+         <a href="https://doi.org/10.1073/pnas.2218375120">mobest</a> asks; GP-Bayes turns it around to date.</p>
+      <canvas id="map" width="648" height="384" aria-label="Origin probability map"></canvas>
+      <div class="legend">
+        <span><span class="ramp" id="ramp"></span> unlikely origin → likely origin</span>
+        <span><span class="key-line"></span> smallest region holding 90% of the probability</span>
+        <span>☆ where it was actually found</span>
+      </div>
+      <div class="slider">
+        <div class="slider-head">
+          <label for="t">Drag to ask the same question at a different date</label>
+          <output id="tout" for="t"></output>
+        </div>
+        <!-- dir=rtl puts min (0 BP, today) on the RIGHT, so the track reads older -> recent left to right like
+             every other time axis on the page. The value is still years BP; only the drawing direction flips. -->
+        <input id="t" type="range" min="0" max="10000" step="50" dir="rtl" aria-describedby="tout">
+        <div class="slider-ends"><span>10,000 BP</span><span id="tmark"></span><span>today</span></div>
+      </div>
+    </div>
+
+    <div class="card full">
+      <h2>Same genome, somewhere else <span class="pill">four views of one question</span><span class="src gp" title="The how-confident and how-well-it-fits tabs need the field. A forest could redraw the date tab by changing its location input.">GP-Bayes</span></h2>
+      <p class="q">What would this genome be told, if you claimed it came from here? A steep answer means the
+         result depends on the findspot as much as on the DNA — the assumption the model is built on, and its
+         main failure mode for anyone who moved.</p>
+      <div class="tabs" id="cftabs" role="tablist"></div>
+      <p class="q" id="cfblurb" style="margin-top:0"></p>
+      <canvas id="cf" width="648" height="384" aria-label="Counterfactual date map"></canvas>
+      <div class="legend">
+        <span><span id="cflo" class="num"></span> <span class="ramp" id="ramp2"></span>
+              <span id="cfhi" class="num"></span> <span id="cfunit"></span></span>
+        <span id="cfcap"></span>
+      </div>
+      <div class="legend"><span id="cfrange" class="num"></span></div>
+    </div>
+
+    <div class="card full">
+      <h2>Does the PCA method matter? <span class="pill">same genome, different projection</span><span class="src" title="How the genome gets into PC space, before any model sees it.">data view</span></h2>
+      <p class="q">Before any dating happens, the genome has to become five numbers. That takes two choices
+         almost no paper reports: how to score an individual who is missing most SNPs, and how many SNPs to
+         use. <b>Least squares</b> over the SNPs actually observed is what we do (smartpca's
+         <code>lsqproject</code>). <b>Mean-fill</b> is the obvious alternative — replace missing SNPs with the
+         population average — and it drags every score toward the middle of the cloud.</p>
+      <table id="projtab"></table>
+      <p class="q" id="projnote"></p>
+    </div>
+
+    <div class="card full" id="caveats"></div>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const state = {sample:null, lat:null, lon:null, ctx:null, file:null, gid:null, tSet:false, seq:0};
+
+const fmt = n => n==null ? "—" : Math.round(n).toLocaleString();
+async function api(path, params){
+  const u = new URL(path, location.origin);
+  Object.entries(params||{}).forEach(([k,v]) => { if(v!==null&&v!==undefined&&v!=="") u.searchParams.set(k,v); });
+  const r = await fetch(u); const j = await r.json();
+  if(!r.ok || j.error) throw new Error(j.error||("HTTP "+r.status));
+  return j;
+}
+function showErr(e){ const d=$("#err"); d.textContent = e.message || String(e); d.style.display="block"; }
+function clearErr(){ $("#err").style.display="none"; }
+
+// ---------- individual picker ----------
+// A real listbox rather than <datalist>: browsers render datalist inconsistently, drop the group/site/date
+// we want to show, and give no keyboard affordance beyond the native popup.
+const pick = {rows:[], i:-1, open:false, timer:null, seq:0};
+
+const esc = t => String(t).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function hilite(text, q){
+  const t = esc(text), i = q ? t.toLowerCase().indexOf(q.toLowerCase()) : -1;
+  return i < 0 ? t : `${t.slice(0,i)}<mark>${t.slice(i,i+q.length)}</mark>${t.slice(i+q.length)}`;
+}
+
+function renderHits(q){
+  const ul = $("#hits");
+  if(!pick.rows.length){
+    ul.innerHTML = `<li class="empty">${q ? "No individual matches that." : "Start typing a name, group or site."}</li>`;
+    return;
+  }
+  ul.innerHTML = pick.rows.map((r,i) => `
+    <li role="option" id="hit${i}" aria-selected="${i===pick.i}" data-i="${i}">
+      <div class="top"><span class="gid">${hilite(r.gid, q)}</span>
+        <span class="bp">${fmt(Math.round(r.date))} BP</span></div>
+      <div class="grp">${hilite(r.group, q)}</div>
+      ${r.locality ? `<div class="loc">${hilite(r.locality, q)}</div>` : ""}
+      ${r.note ? `<div class="why">${esc(r.note)}</div>` : ""}
+    </li>`).join("");
+}
+
+function openHits(on){
+  pick.open = on;
+  $("#hits").hidden = !on;
+  $("#q").setAttribute("aria-expanded", String(on));
+  if(!on){ pick.i = -1; $("#q").removeAttribute("aria-activedescendant"); }
+}
+
+function moveHit(step){
+  if(!pick.rows.length) return;
+  pick.i = (pick.i + step + pick.rows.length) % pick.rows.length;
+  renderHits($("#q").value.trim());
+  const el = $(`#hit${pick.i}`);
+  if(el){ el.scrollIntoView({block:"nearest"}); $("#q").setAttribute("aria-activedescendant", el.id); }
+}
+
+function chooseHit(i){
+  const r = pick.rows[i];
+  if(!r) return;
+  $("#q").value = r.gid;
+  $("#file").value = "";
+  openHits(false);
+  $("#go").click();
+}
+
+async function searchHits(v){
+  const mine = ++pick.seq;
+  try{
+    const rows = await api("/api/search", {q:v});
+    if(mine !== pick.seq) return;            // a later keystroke already won
+    pick.rows = rows; pick.i = -1;
+    renderHits(v); openHits(true);
+  }catch(err){ /* search is best-effort */ }
+}
+
+$("#q").addEventListener("input", e => {
+  clearTimeout(pick.timer);
+  const v = e.target.value.trim();
+  pick.timer = setTimeout(() => searchHits(v), 160);
+});
+$("#q").addEventListener("focus", () => { if(!$("#q").value.trim()) searchHits(""); });
+$("#q").addEventListener("keydown", e => {
+  if(e.key === "ArrowDown"){ e.preventDefault(); pick.open ? moveHit(1) : searchHits($("#q").value.trim()); }
+  else if(e.key === "ArrowUp"){ e.preventDefault(); moveHit(-1); }
+  else if(e.key === "Escape"){ openHits(false); }
+  else if(e.key === "Enter"){
+    e.preventDefault();
+    if(pick.open && pick.i >= 0) chooseHit(pick.i);
+    else { openHits(false); $("#go").click(); }     // typed an id in full and hit Enter
+  }
+});
+$("#hits").addEventListener("mousedown", e => {      // mousedown, so it fires before the input blurs
+  const li = e.target.closest("li[data-i]");
+  if(li){ e.preventDefault(); chooseHit(+li.dataset.i); }
+});
+document.addEventListener("click", e => { if(!e.target.closest(".combo")) openHits(false); });
+
+// ---------- colour ramps ----------
+// sequential: one hue, light -> dark (never a rainbow)
+const seq = t => { t=Math.max(0,Math.min(1,t));
+  const c=[[247,250,252],[203,222,238],[146,189,221],[86,150,198],[37,108,166],[13,69,117]];
+  const x=t*(c.length-1), i=Math.min(c.length-2,Math.floor(x)), f=x-i;
+  return c[i].map((v,k)=>Math.round(v+(c[i+1][k]-v)*f)); };
+// diverging for dates: two hues, neutral middle
+const div = t => { t=Math.max(0,Math.min(1,t));
+  const c=[[178,60,20],[214,142,99],[238,236,230],[123,165,196],[26,86,140]];
+  const x=t*(c.length-1), i=Math.min(c.length-2,Math.floor(x)), f=x-i;
+  return c[i].map((v,k)=>Math.round(v+(c[i+1][k]-v)*f)); };
+function paintRamp(el, fn){ const w=120,h=9,cv=document.createElement("canvas"); cv.width=w; cv.height=h;
+  const g=cv.getContext("2d"); for(let i=0;i<w;i++){ const [r,gg,b]=fn(i/(w-1)); g.fillStyle=`rgb(${r},${gg},${b})`; g.fillRect(i,0,1,h); }
+  el.style.background=`url(${cv.toDataURL()}) center/cover`; }
+
+// ---------- maps ----------
+function drawGrid(cv, values, shape, extent, colour, mask, outline){
+  const [nr,nc]=shape, g=cv.getContext("2d"), W=cv.width, H=cv.height;
+  const cw=W/nc, ch=H/nr;
+  g.fillStyle="#fbfcfd"; g.fillRect(0,0,W,H);
+  for(let r=0;r<nr;r++) for(let c=0;c<nc;c++){
+    const i=r*nc+c, v=values[i];
+    if(v===null||v===undefined||(mask&&!mask[i])) continue;
+    const [R,G,B]=colour(v);
+    g.fillStyle=`rgb(${R},${G},${B})`;
+    g.fillRect(Math.floor(c*cw), Math.floor((nr-1-r)*ch), Math.ceil(cw), Math.ceil(ch));
+  }
+  if(outline){                                  // 2px ring around the 90% region
+    g.strokeStyle="#16181d"; g.lineWidth=1.4;
+    for(let r=0;r<nr;r++) for(let c=0;c<nc;c++){
+      const i=r*nc+c; if(!outline[i]) continue;
+      const x=Math.floor(c*cw), y=Math.floor((nr-1-r)*ch);
+      const up=r+1<nr&&!outline[(r+1)*nc+c], dn=r>0&&!outline[(r-1)*nc+c];
+      const lf=c>0&&!outline[r*nc+c-1], rt=c+1<nc&&!outline[r*nc+c+1];
+      g.beginPath();
+      if(up){g.moveTo(x,y);g.lineTo(x+cw,y);} if(dn){g.moveTo(x,y+ch);g.lineTo(x+cw,y+ch);}
+      if(lf){g.moveTo(x,y);g.lineTo(x,y+ch);} if(rt){g.moveTo(x+cw,y);g.lineTo(x+cw,y+ch);}
+      g.stroke();
+    }
+  }
+  if(state.lat!==null){                          // the assumed findspot
+    const [lo0,lo1,la0,la1]=extent;
+    const x=(state.lon-lo0)/(lo1-lo0)*W, y=H-(state.lat-la0)/(la1-la0)*H;
+    g.strokeStyle="#fff"; g.lineWidth=3.5; star(g,x,y); g.stroke();
+    g.strokeStyle="#16181d"; g.lineWidth=1.6; star(g,x,y); g.stroke();
+  }
+}
+function star(g,x,y){ g.beginPath(); const R=7,r=3;
+  for(let i=0;i<10;i++){ const a=-Math.PI/2+i*Math.PI/5, rad=i%2?r:R;
+    i?g.lineTo(x+rad*Math.cos(a),y+rad*Math.sin(a)):g.moveTo(x+rad*Math.cos(a),y+rad*Math.sin(a)); } g.closePath(); }
+
+function mapClick(cv, extent){
+  cv.onclick = ev => {
+    const b=cv.getBoundingClientRect(), [lo0,lo1,la0,la1]=extent;
+    state.lon = lo0 + (ev.clientX-b.left)/b.width*(lo1-lo0);
+    state.lat = la0 + (1-(ev.clientY-b.top)/b.height)*(la1-la0);
+    run(false);
+  };
+}
+
+// ---------- posterior curve ----------
+function drawPost(flat, spatial){
+  const W=560,H=244, L=44,R=8,T=12,B=44, w=W-L-R, h=H-T-B;   // B leaves two label rows, so the
+                                                                 // 'older'/'recent' ends never sit on a tick
+  const g=flat.grid, mx=Math.max(...flat.p, ...spatial.p);
+  const x = bp => L + (1 - (bp-g[0])/(g[g.length-1]-g[0]))*w;   // old on the left, recent on the right
+  const y = p  => T + h - p/mx*h;
+  const path = s => s.p.map((p,i)=>`${i?'L':'M'}${x(g[i]).toFixed(1)},${y(p).toFixed(1)}`).join('');
+  let ticks=''; for(let bp=0; bp<=10000; bp+=2000){
+    ticks += `<line x1="${x(bp)}" y1="${T}" x2="${x(bp)}" y2="${T+h}" stroke="var(--rule)"/>
+              <text x="${x(bp)}" y="${H-24}" font-size="11" fill="var(--mid)" text-anchor="middle">${bp/1000}k</text>`; }
+  let truth='';
+  if(state.sample && state.sample.date!=null){
+    truth = `<line x1="${x(state.sample.date)}" y1="${T}" x2="${x(state.sample.date)}" y2="${T+h}"
+                   stroke="var(--ink)" stroke-width="1.4" stroke-dasharray="4 3"/>
+             <text x="${x(state.sample.date)}" y="${T+10}" font-size="11" fill="var(--ink)" text-anchor="middle"
+                   paint-order="stroke" stroke="#fff" stroke-width="3" stroke-linejoin="round"
+                   dx="0" dy="-2">true ${fmt(state.sample.date)}</text>`;
+  }
+  $("#post").innerHTML = `${ticks}
+    <path d="${path(spatial)}" fill="none" stroke="var(--spatial)" stroke-width="2"/>
+    <path d="${path(flat)}" fill="none" stroke="var(--flat)" stroke-width="2"/>
+    ${truth}
+    <text x="${L}" y="${H-7}" font-size="11" fill="var(--mid)">← older</text>
+    <text x="${W-R}" y="${H-7}" font-size="11" fill="var(--mid)" text-anchor="end">more recent →</text>
+    <text x="${L+w/2}" y="${H-7}" font-size="11" fill="var(--mid)" text-anchor="middle">years BP</text>`;
+}
+
+// ---------- render ----------
+async function run(recompute=true){
+  clearErr();
+  const params = state.gid ? {gid:state.gid} : {file:state.file};
+  // Pressing Analyse again mid-flight resets state.lat to null and starts a new run. Without a
+  // sequence number the OLD run resumes after its await and renders against the new, half-reset
+  // state - which threw "state.lat is null" in renderWho while the new run quietly succeeded.
+  const mine = ++state.seq;
+  try{
+    if(recompute){
+      const s = await api("/api/sample", params);
+      if(mine !== state.seq) return;                 // superseded
+      state.sample = s.sample; state.report = s.report;
+      if(state.lat===null || state.sample.lat!=null){ state.lat = state.sample.lat ?? 48; state.lon = state.sample.lon ?? 10; }
+    }
+    $("#res").classList.add("on");
+    const w = await api("/api/when", {...params, lat:state.lat, lon:state.lon});
+    if(mine !== state.seq) return;
+    state.sample = w.sample;
+    drawPost(w.flat, w.spatial);
+    renderWho(w);
+    if(!state.tSet){                       // start the slider at the true date, else at the estimate
+      $("#t").value = Math.round(state.sample.date ?? w.flat.median);
+      state.tSet = true;
+    }
+    $("#tout").textContent = `${fmt(+$("#t").value)} years ago`;
+    $("#tmark").textContent = state.sample.date!=null ? `actually ${fmt(state.sample.date)} BP` : "";
+    await drawMaps(params);
+    if(mine !== state.seq) return;
+    drawAncestrySpace(params);
+    drawProjections(params);           // slow (re-reads genotypes); let the rest of the page settle first
+  }catch(e){ if(mine === state.seq) showErr(e); }
+}
+
+// ---------- ancestry space: PCA scatter + nearest neighbours ----------
+const SPATIAL = "#C8521E";          // canvas cannot read CSS custom properties; keep in step with --spatial
+const pcaState = {data:null, iso:null};
+
+function drawPCA(){
+  const d = pcaState.data; if(!d) return;
+  const cv = $("#pca"), g = cv.getContext("2d");
+  const W = cv.width, H = cv.height, PAD = 26;
+  const xs = d.x.concat(d.modern_x), ys = d.y.concat(d.modern_y);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const sx = v => PAD + (v - x0)/(x1 - x0 || 1) * (W - 2*PAD);
+  const sy = v => H - PAD - (v - y0)/(y1 - y0 || 1) * (H - 2*PAD);
+
+  g.clearRect(0,0,W,H);
+  g.fillStyle = "#fcfcfb"; g.fillRect(0,0,W,H);
+
+  const dim = pcaState.iso !== null;
+  g.globalAlpha = dim ? 0.25 : 0.55;              // present-day: context, never the subject of the panel
+  g.fillStyle = "#c9ccd1";
+  for(let i=0;i<d.modern_x.length;i++){ g.beginPath(); g.arc(sx(d.modern_x[i]), sy(d.modern_y[i]), 1.5, 0, 6.3); g.fill(); }
+
+  for(let i=0;i<d.x.length;i++){
+    const p = d.period[i]; if(p < 0) continue;
+    const on = !dim || p === pcaState.iso;
+    g.globalAlpha = on ? 0.85 : 0.08;
+    g.fillStyle = d.periods[p].colour;
+    g.beginPath(); g.arc(sx(d.x[i]), sy(d.y[i]), on ? 2.1 : 1.6, 0, 6.3); g.fill();
+  }
+  g.globalAlpha = 1;
+
+  if(d.subject){                                   // the subject, drawn last and ringed so it never hides
+    const X = sx(d.subject.x), Y = sy(d.subject.y);
+    g.beginPath(); g.arc(X, Y, 7.5, 0, 6.3); g.fillStyle = "#fff"; g.fill();
+    g.beginPath(); g.arc(X, Y, 5.2, 0, 6.3); g.fillStyle = SPATIAL; g.fill();
+    g.lineWidth = 1.6; g.strokeStyle = "#fff"; g.stroke();
+  }
+  g.fillStyle = "#9aa3b0"; g.font = "11px ui-sans-serif, system-ui";
+  g.fillText(d.axes.x, W - PAD - 24, H - 8);
+  g.save(); g.translate(11, PAD + 24); g.rotate(-Math.PI/2); g.fillText(d.axes.y, 0, 0); g.restore();
+}
+
+function renderPCALegend(){
+  const d = pcaState.data;
+  $("#pcalegend").innerHTML =
+    d.periods.map((p,i) => `<span class="k" data-p="${i}"><span class="swatch" style="background:${p.colour}"></span>${esc(p.name)}</span>`).join("")
+    + `<span class="k"><span class="swatch" style="background:#c9ccd1"></span>present-day</span>`
+    + (d.subject ? `<span class="k"><span class="swatch" style="background:${SPATIAL};border-radius:99px"></span>this genome</span>` : "");
+  $("#pcalegend").querySelectorAll(".k[data-p]").forEach(el => {
+    el.onmouseenter = () => { pcaState.iso = +el.dataset.p; markLegend(); drawPCA(); };
+    el.onmouseleave = () => { pcaState.iso = null; markLegend(); drawPCA(); };
+  });
+}
+function markLegend(){
+  $("#pcalegend").querySelectorAll(".k[data-p]").forEach(el =>
+    el.classList.toggle("dim", pcaState.iso !== null && +el.dataset.p !== pcaState.iso));
+}
+
+function renderNeighbours(n){
+  const row = r => `<tr><td>${esc(r.label)}</td><td class="d">${r.d.toFixed(1)}</td></tr>`;
+  const modPct = Math.round(n.modern_share*100);
+  $("#nbrs").innerHTML = `
+    <h3>Nearest ${n.k} individuals</h3>
+    <div class="balance">
+      <i style="width:${100-modPct}%;background:#1c5cab"></i><i style="width:${modPct}%;background:#c9ccd1"></i>
+    </div>
+    <p class="q" style="margin:0 0 12px">${n.n_ancient} ancient · ${n.n_modern} present-day.
+      ${n.n_ancient===n.k ? "It sits entirely among ancient individuals."
+        : n.n_modern===n.k ? "It sits entirely among present-day individuals."
+        : "It sits between the two."}</p>
+    <h3>Closest ancient</h3>
+    <table>${n.nearest_ancient.slice(0,6).map(r =>
+      `<tr><td>${esc(r.label)}<br><span style="color:var(--faint)">${fmt(r.date)} BP</span></td>
+           <td class="d">${r.d.toFixed(1)}</td></tr>`).join("")}</table>
+    <h3>Closest present-day populations</h3>
+    <table>${n.nearest_modern.slice(0,6).map(row).join("")}</table>
+    <p class="q">Distance in the 5-PC space, nothing more. This is "who is nearby on these axes", not an
+      ancestry assignment, and the present-day list is a panel of 2,014 West Eurasians — a population missing
+      from it simply cannot appear.</p>`;
+}
+
+async function drawAncestrySpace(params){
+  try{
+    const [x,y] = $("#pcpair").value.split(",");
+    const [d, n] = await Promise.all([api("/api/pca", {...params, x, y}),
+                                      api("/api/neighbours", params)]);
+    pcaState.data = d; pcaState.iso = null;
+    renderPCALegend(); drawPCA(); renderNeighbours(n);
+  }catch(e){ $("#nbrs").innerHTML = `<p class="q">Ancestry space unavailable: ${esc(e.message||e)}</p>`; }
+}
+
+async function drawProjections(params){
+  const tab = $("#projtab"), note = $("#projnote");
+  tab.innerHTML = `<tr><td class="q">re-projecting…</td></tr>`; note.textContent = "";
+  try{
+    const r = await api("/api/projection", {...params, lat:state.lat, lon:state.lon});
+    const name = {lsq:"least squares", impute:"mean-fill"};
+    tab.innerHTML = `<tr><th>projection</th><th>SNPs offered</th><th>SNPs used</th><th>median date</th>
+        <th>vs our pipeline</th></tr>` + r.rows.map(x => {
+      const ref = x.projection==="lsq" && x.shift===0;
+      return `<tr${ref?' style="font-weight:600"':''}><td>${name[x.projection]||x.projection}</td>
+        <td class="num">${fmt(x.snps)}</td><td class="num">${fmt(x.observed)}</td>
+        <td class="num">${fmt(x.median)} BP</td>
+        <td class="num">${ref?"— (this is our answer)":(x.shift>0?"+":"")+fmt(x.shift)+" y"}</td></tr>`;
+    }).join("");
+    const spread = Math.max(...r.rows.map(x=>Math.abs(x.shift)));
+    note.innerHTML = `Across these six runs this person's date moves by up to <b>${fmt(spread)} years</b>,
+      on the same genome and the same field. Mean-fill is simply wrong and gets worse as SNPs are removed —
+      across 400 individuals it costs about 400 years of accuracy at full density and 1,000 at our coverage
+      floor. The thinned least-squares rows are a different warning: they are <em>not</em> better, they are
+      <em>unstable</em>. One number landing nearer the truth here is luck, and the same thinning makes the
+      average individual worse. Read this panel as a reason to distrust any single date, our own included —
+      not as a dial to tune.`;
+  }catch(e){ tab.innerHTML = `<tr><td class="q">projection comparison unavailable: ${e.message||e}</td></tr>`; }
+}
+
+const LAYERS = [
+  {k:"median",   name:"date it would get",  ramp:"div", unit:"BP", ends:["more recent","older"],
+   blurb:"Each cell is the date this genome would be given if you claimed it was found there."},
+  {k:"gradient", name:"how fast that changes", ramp:"seq", unit:"y / 100 km", ends:["flat","steep"],
+   blurb:"How many years the answer moves per 100 km. Steep bands are sharp ancestry clines \u2014 contact zones, and also where getting the findspot wrong costs the most."},
+  {k:"width",    name:"how confident",      ramp:"seq", invert:true, unit:"y wide",
+   ends:["confident (narrow)","vague (wide)"],
+   blurb:"Width of the 90% interval. Dark means the model commits to an answer there; pale means it barely narrows anything down."},
+  {k:"fit",      name:"how well it fits",   ramp:"seq", unit:"log-likelihood", ends:["fits badly","fits well"],
+   blurb:"The best this genome can score at that place, at its best date. Low everywhere means it does not belong to this map."}];
+let cfLayer = "median", cfData = null;
+
+function renderCfTabs(){
+  $("#cftabs").innerHTML = LAYERS.map(L =>
+    `<button role="tab" aria-selected="${L.k===cfLayer}" data-k="${L.k}">${L.name}</button>`).join("");
+  $("#cftabs").querySelectorAll("button").forEach(b => b.onclick = () => { cfLayer = b.dataset.k; paintCf(); });
+}
+
+function paintCf(){
+  if(!cfData) return;
+  const L = LAYERS.find(x => x.k === cfLayer);
+  const vals = cfData[L.k].filter(v => v !== null && !Number.isNaN(v));
+  const lo = Math.min(...vals), hi = Math.max(...vals);
+  const norm = v => (v - lo) / (hi - lo || 1);
+  const colour = L.ramp === "div" ? (v => div(norm(v)))
+                                  : (v => seq(L.invert ? 1 - norm(v) : norm(v)));
+  drawGrid($("#cf"), cfData[L.k], cfData.shape, cfData.extent, colour, null, null);
+  mapClick($("#cf"), cfData.extent);
+  renderCfTabs();
+  // The legend has to follow the tab: three of the four layers use the sequential ramp and
+  // "how confident" inverts it, so a ramp painted once at load is wrong on most tabs.
+  paintRamp($("#ramp2"), L.ramp === "div" ? div : (t => seq(L.invert ? 1 - t : t)));
+  const unit = L.unit;
+  // Bar position t always maps to v = lo + t*(hi-lo), inverted or not: inverting flips the
+  // COLOUR at each end, not which value sits there. So the endpoint labels are always lo, hi.
+  $("#cflo").textContent = fmt(Math.round(lo));
+  $("#cfhi").textContent = fmt(Math.round(hi));
+  $("#cfunit").textContent = unit;
+  $("#cfcap").textContent = `${L.ends[0]} \u2192 ${L.ends[1]}`;
+  $("#cfblurb").textContent = L.blurb;
+  $("#cfrange").textContent = L.k === "median"
+    ? `Found at the most "ancient-looking" place it would be dated ${fmt(hi)} BP; at the most "recent-looking" place, ${fmt(lo)} BP.`
+    : `${fmt(Math.round(lo))} \u2013 ${fmt(Math.round(hi))} ${unit} across the map.`;
+}
+
+async function drawMaps(params){
+  const t = $("#t").value || 2000;   // the slider; set from the true date on first load
+  const wr = await api("/api/where", {...params, t});
+  drawGrid($("#map"), wr.p, wr.shape, wr.extent, v => seq(Math.pow(v/Math.max(...wr.p), 0.45)), wr.land, wr.hpd90);
+  mapClick($("#map"), wr.extent);
+  cfData = await api("/api/counterfactual", params);
+  paintCf();
+}
+
+function renderWho(w){
+  const s = w.sample, m = w.misfit, rep = state.report;
+  const peakRow = p => `<tr><td class="num">${fmt(p.bp)} BP</td><td class="num">${(p.share*100).toFixed(0)}%</td></tr>`;
+  $("#who").innerHTML = `
+    <h2>${s.gid} <span class="pill">${s.group}</span></h2>
+    <p class="q">${s.locality||""}</p>
+    <table><tr>
+      <th>assumed findspot</th><td class="num">${state.lat.toFixed(2)}, ${state.lon.toFixed(2)}
+        <span style="color:var(--faint)">(click either map to move it)</span></td>
+      <th>known date</th><td class="num">${s.date==null?"— (unknown)":fmt(s.date)+" BP"}</td>
+      <th>flat median</th><td class="num">${fmt(w.flat.median)} BP <span style="color:var(--faint)">(${fmt(w.flat.lo)}–${fmt(w.flat.hi)})</span></td>
+      <th>spatial median</th><td class="num">${fmt(w.spatial.median)} BP <span style="color:var(--faint)">(${fmt(w.spatial.lo)}–${fmt(w.spatial.hi)})</span></td>
+    </tr></table>
+    ${rep ? `<p class="q" style="margin-top:10px">Consumer file: ${rep.used.toLocaleString()} of
+       ${rep.file_snps.toLocaleString()} SNPs usable on our ${rep.basis_snps.toLocaleString()}-SNP basis
+       (${rep.allele_mismatch.toLocaleString()} allele mismatches, ${rep.strand_ambiguous} strand-ambiguous).</p>`:""}
+    ${m.scope && !m.scope.ok ? `
+      <div class="note warn"><b>Outside the reference panel — the numbers above are not meaningful.</b>
+        This model's ancestry space is built from 2,014 present-day <em>West Eurasians</em>, and the field
+        covers West Eurasia only. This genome sits ${(m.scope.distance/m.scope.cutoff).toFixed(1)}× further
+        from that panel than the most distant individual it was trained on, so it is not a poor fit
+        <em>within</em> the space — it is outside it. A genome with substantial ancestry from elsewhere
+        (African, East Asian, Indigenous American, and so on) has no representation here at all. The date,
+        the interval and the misfit below are artefacts of forcing it into a space that cannot describe it,
+        and say nothing about the person.</div>`:""}
+    <p class="q" style="margin-top:8px">How unusual is this genome for this place and date?
+      <b>${m.chi2.toFixed(1)}</b>${m.reference ? ` — a typical individual scores ${m.reference.normal_median.toFixed(1)},
+      one AADR flags as a genetic outlier ${m.reference.outlier_median.toFixed(1)}`:""}.
+      ${m.scope && !m.scope.ok ? `<span style="color:var(--warn)">That scale does not apply here (see above).</span>`:""}</p>`;
+
+  const pk = w.flat.peaks.length>1 || w.spatial.peaks.length>1;
+  $("#peaks").innerHTML = `
+    <table style="margin-top:10px"><tr><th>the curve peaks at</th><th>probability within ±250 y of it</th></tr>
+      ${w.spatial.peaks.map(peakRow).join("")}</table>
+    ${pk ? `<div class="note"><b>Multi-peaked.</b> The median falls at ${fmt(w.spatial.median)} BP, but the mass
+      sits in ${w.spatial.peaks.length} separate peaks. A single number — which is all the forest reports —
+      hides this. Reporting the median here would be actively misleading.</div>`:""}`;
+
+  $("#caveats").innerHTML = `
+    <h2>How much to trust this</h2>
+    <table>
+      <tr><th>Fit</th><td>Every dated individual, nothing held out. These are illustrations; the honest
+        held-out numbers are in the report (site-grouped CV: MAE ≈ 826–892 y).</td></tr>
+      <tr><th>Intervals</th><td>Our 90% intervals really cover ≈78–82% of true dates, and 90% origin regions
+        ≈80%, so everything shown here is <em>narrower</em> than it should be.</td></tr>
+      <tr><th>Movement</th><td>The model assumes ancestry at a place implies a time. For someone who moved it
+        is wrong by construction: AADR-labelled outliers are dated ≈1,570 y off vs ≈875 y for everyone else,
+        and their intervals cover 60%.</td></tr>
+      <tr><th>Present-day DNA</th><td>A living person is dated to wherever their ancestry last appears in the
+        training data, which is <em>not</em> "today" — it is where our ancient coverage runs out for that
+        region. A present-day Levantine genome at a Levantine address comes back around 1,400 BP, because
+        that is where Levantine samples thin out, not because anything about the person is 1,400 years old.
+        The assumption working, not a result.</td></tr>
+      <tr><th>Who this model covers</th><td>The ancestry space is 2,014 present-day <em>West Eurasians</em>
+        and the field spans West Eurasia only. A genome with substantial ancestry from outside that panel is
+        not described by it at all, and the page says so rather than printing a date. This is a limit of the
+        reference panel we chose, not a statement about anybody.</td></tr>
+    </table>`;
+}
+
+$("#go").onclick = () => {
+  const f=$("#file").value.trim(), q=$("#q").value.trim();
+  state.file = f||null; state.gid = f?null:(q||null);
+  if(!state.file && !state.gid){ showErr(new Error("Pick an individual or give a file path.")); return; }
+  state.lat=null; state.lon=null; state.tSet=false;
+  run(true);
+};
+// The slider drives the origin map live. Redrawing hits the GP, so trailing-debounce it: the readout
+// updates on every pixel of drag, the map once the drag settles.
+let tTimer=null;
+function syncT(){
+  const v = +$("#t").value;
+  $("#tout").textContent = `${fmt(v)} years ago`;
+  clearTimeout(tTimer);
+  tTimer = setTimeout(() => drawMaps(state.gid?{gid:state.gid}:{file:state.file}).catch(showErr), 60);
+}
+$("#t").addEventListener("input", syncT);
+$("#file").addEventListener("keydown", e => { if(e.key==="Enter") $("#go").click(); });
+
+// PC pairs: the field uses 5, so offer the pairs among those
+$("#pcpair").innerHTML = [[1,2],[1,3],[2,3],[3,4],[4,5]]
+  .map(([a,b],i) => `<option value="${a},${b}"${i?"":" selected"}>PC${a} vs PC${b}</option>`).join("");
+$("#pcpair").onchange = () => drawAncestrySpace(state.gid?{gid:state.gid}:{file:state.file});
+renderCfTabs();
+paintRamp($("#ramp"), seq);   // #ramp2 is painted per tab in paintCf()
+api("/api/context").then(c => {
+  state.ctx = c;
+  // local.json / --file can prefill a subject on this machine; a ?gid= / ?file= in the URL wins
+  const u = new URLSearchParams(location.search);
+  if(u.get("gid") || u.get("file")) return;
+  if(c.default_file){ $("#file").value = c.default_file; $("#go").click(); }
+  else if(c.default_gid){ $("#q").value = c.default_gid; $("#go").click(); }
+}).catch(()=>{});
+
+// ?gid=I22232.AG (or ?file=/path/to/export.txt) loads a subject straight away, so a particular
+// person is linkable - handy for the report's case studies.
+{
+  const u = new URLSearchParams(location.search);
+  const cf = u.get("cf");                       // ?cf=width opens that counterfactual tab
+  if(cf && LAYERS.some(L => L.k === cf)) cfLayer = cf;
+  const gid = u.get("gid"), file = u.get("file");
+  if(gid || file){
+    if(gid) $("#q").value = gid;
+    if(file) $("#file").value = file;
+    $("#go").click();
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+test,D,SE,Z,expectation
+"D(Mbuti, Yamnaya; LBK, CordedWare)",0.040723126556232905,0.0012104609712537346,33.6426597166978,Corded Ware has more steppe ancestry than LBK farmers
+"D(Mbuti, Yamnaya; England_N, England_BellBeaker)",0.03045701198748089,0.0017004558641078563,17.911086450609027,British Beakers have more steppe than British Neolithic
+"D(Mbuti, WHG; AnatoliaN, LBK)",0.009618732177205729,0.0010129671704007782,9.495601099688255,LBK farmers have some WHG admixture beyond Anatolian farmers
+"D(Mbuti, AnatoliaN; French, Sardinian)",0.015464311135973149,0.0008936712964167702,17.304249557950726,Sardinians retain more Anatolian-farmer ancestry than French
+"D(Mbuti, Yamnaya; Sardinian, French)",0.019670710482886235,0.000872145137568658,22.554400220270328,French have more steppe ancestry than Sardinians
+"D(Mbuti, Yamnaya; LBK, AnatoliaN)",-0.0031454737219548403,0.0008127207711026256,-3.870300641741133,LBK slightly closer to Yamnaya than Anatolia_N is (expect small negative: LBK WHG admixture shares hunter-gatherer drift with Yamnaya EHG)

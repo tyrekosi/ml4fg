@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GP-Bayes Explorer — Dating ancient genomes from ancestry and findspot</title>
+  <style>
+    :root {
+      --bg: #faf9f6;
+      --card: #ffffff;
+      --ink: #1b1b18;
+      --muted: #62605b;
+      --border: #e5e3dc;
+      --accent: #7c3aed;
+      --flat: #d62728;
+      --spatial: #7c3aed;
+      --true: #111111;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.45;
+    }
+    header {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 24px 20px 10px;
+    }
+    header h1 { margin: 0 0 6px; font-size: 22px; letter-spacing: -0.01em; }
+    header p { margin: 0; color: var(--muted); font-size: 14px; max-width: 780px; }
+    .notice {
+      margin-top: 10px;
+      padding: 8px 12px;
+      background: #f3f1ea;
+      border-left: 3px solid var(--accent);
+      font-size: 12.5px;
+      color: var(--muted);
+      border-radius: 3px;
+    }
+    main {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 12px 20px 40px;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+    }
+    .card h2 { margin: 0 0 6px; font-size: 15px; }
+    .sub { color: var(--muted); font-size: 12.5px; margin: 0 0 12px; }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    input[type="search"] {
+      flex: 1 1 280px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 13.5px;
+    }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    button.chip {
+      background: #f4f2ec;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 12px;
+      cursor: pointer;
+      color: var(--ink);
+    }
+    button.chip:hover { background: #eae7de; }
+    button.chip.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+    .dropdown {
+      position: relative;
+      flex: 1 1 280px;
+    }
+    .results-list {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      max-height: 240px;
+      overflow-y: auto;
+      z-index: 20;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+      display: none;
+    }
+    .results-list div {
+      padding: 7px 10px;
+      font-size: 12.5px;
+      cursor: pointer;
+      border-bottom: 1px solid #f4f2ec;
+    }
+    .results-list div:hover { background: #f6f4ee; }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 860px) { .grid-2 { grid-template-columns: 1fr; } }
+    #mapWrap { position: relative; user-select: none; }
+    canvas#map {
+      width: 100%;
+      height: auto;
+      display: block;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      cursor: crosshair;
+      background: #f7f6f2;
+    }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .stat {
+      background: #faf9f6;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+    }
+    .stat .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .stat .v { font-size: 16px; font-weight: 600; margin-top: 2px; }
+    .stat .s { font-size: 11.5px; color: var(--muted); }
+    .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+    .swatch { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 5px; }
+    footer {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 20px 28px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>When did they live? — GP-Bayes Explorer</h1>
+    <p>
+      Pick any of the 4,238 radiocarbon-dated West Eurasian genomes below to inspect its date posterior,
+      then <strong>drag or click the findspot on the map</strong> to see how the same genome's implied date
+      changes if it had been found somewhere else.
+    </p>
+    <div class="notice">
+      <strong>Illustration, not evaluation:</strong> the GP field shown here was fit on all 4,238 directly dated
+      individuals with nothing held out, and inverted directly in your browser. Held-out site-grouped
+      cross-validation results are in the report. For private consumer DNA files (23andMe / AncestryDNA),
+      run <code>python interface/serve.py</code> locally so your genome never leaves your machine.
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>1. Choose a genome</h2>
+      <div class="controls">
+        <div class="dropdown">
+          <input id="search" type="search" placeholder="Search 4,238 genomes by ID, group, locality, or country…" autocomplete="off" />
+          <div id="resultsList" class="results-list"></div>
+        </div>
+        <button id="resetBtn" class="chip" title="Reset counterfactual pin to true findspot">Reset findspot</button>
+      </div>
+      <div id="featuredChips" class="chips"></div>
+      <div id="sampleMeta" class="sub" style="margin-top:10px; margin-bottom:0;">Loading field grid…</div>
+    </section>
+
+    <div class="grid-2">
+      <section class="card">
+        <h2>2. Findspot (drag or click to move)</h2>
+        <p class="sub">
+          Hollow ring = true excavation site · Solid purple pin = assumed findspot for counterfactual dating.
+        </p>
+        <div id="mapWrap">
+          <canvas id="map" width="608" height="360"></canvas>
+        </div>
+        <div class="chips" style="margin-top:10px;">
+          <button class="chip" data-move="48.79,25.87">Ukraine (Trypillia)</button>
+          <button class="chip" data-move="37.54,12.26">Sicily</button>
+          <button class="chip" data-move="52.17,0.11">Britain</button>
+          <button class="chip" data-move="48.59,10.54">Central Europe</button>
+          <button class="chip" data-move="38.50,33.00">Anatolia</button>
+          <button class="chip" data-move="53.50,50.50">Pontic Steppe</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>3. Date posterior p(t | ancestry, findspot)</h2>
+        <div class="legend">
+          <span><span class="swatch" style="background:var(--spatial);"></span>Spatial prior</span>
+          <span><span class="swatch" style="background:var(--flat); border-top:1px dashed var(--flat);"></span>Flat prior</span>
+          <span><span class="swatch" style="background:var(--true);"></span>True ¹⁴C date</span>
+        </div>
+        <svg id="postSvg" viewBox="0 0 540 280" style="width:100%; height:auto; display:block;"></svg>
+        <div class="stats">
+          <div class="stat">
+            <div class="k">Spatial posterior</div>
+            <div class="v" id="stSpatMed">—</div>
+            <div class="s" id="stSpatCri">90% CrI: —</div>
+          </div>
+          <div class="stat">
+            <div class="k">Flat posterior</div>
+            <div class="v" id="stFlatMed">—</div>
+            <div class="s" id="stFlatCri">90% CrI: —</div>
+          </div>
+          <div class="stat">
+            <div class="k">True ¹⁴C date</div>
+            <div class="v" id="stTrue">—</div>
+            <div class="s" id="stShift">Shift from true spot: 0 y</div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    Code &amp; paper: <a href="https://github.com/tyrekosi/ml4fg">github.com/tyrekosi/ml4fg</a> ·
+    Inversion runs locally in JavaScript over the exported <code>1° × 1° × 250 yr</code> GP field grid (5 PCs).
+  </footer>
+
+<script>
+(async function() {
+  const [meta, samples, buf] = await Promise.all([
+    fetch("data/meta.json").then(r => r.json()),
+    fetch("data/samples.json").then(r => r.json()),
+    fetch("data/field.bin").then(r => r.arrayBuffer()),
+  ]);
+
+  const latArr = meta.lat, lonArr = meta.lon, tArr = meta.t;
+  const nLat = latArr.length, nLon = lonArr.length, nT = tArr.length, nPC = meta.n_pcs;
+  const latMin = latArr[0], latMax = latArr[nLat - 1];
+  const lonMin = lonArr[0], lonMax = lonArr[nLon - 1];
+
+  const i16 = new Int16Array(buf);
+  const nField = nLat * nLon * nT * nPC;
+  const nLp = nLat * nLon * nT;
+  const qMean = i16.subarray(0, nField);
+  const qSd = i16.subarray(nField, 2 * nField);
+  const qLp = i16.subarray(2 * nField, 2 * nField + nLp);
+
+  const [mLo, mSc] = meta.mean_q;
+  const [sLo, sSc] = meta.sd_q;
+  const [pLo, pSc] = meta.lp_q;
+
+  const byGid = new Map(samples.map(s => [s[0], s]));
+  let current = byGid.get("VERT031.SG") || samples[0];
+  let pinLat = clamp(current[5], latMin, latMax);
+  let pinLon = clamp(current[6], lonMin, lonMax);
+  let baseFlatMed = null;
+
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+  function haversineKm(la1, lo1, la2, lo2) {
+    const R = 6371, rad = Math.PI / 180;
+    const dLa = (la2 - la1) * rad, dLo = (lo2 - lo1) * rad;
+    const a = Math.sin(dLa/2)**2 + Math.cos(la1*rad)*Math.cos(la2*rad)*Math.sin(dLo/2)**2;
+    return 2 * R * Math.asin(Math.sqrt(Math.min(1, a)));
+  }
+
+  // Bilinear interpolation in (lat, lon) at every time step t -> Gaussian log-likelihood + spatial log-prior
+  function invertAt(pcs, lat, lon) {
+    const la = clamp(lat, latMin, latMax);
+    const lo = clamp(lon, lonMin, lonMax);
+    const fi = la - latMin, fj = lo - lonMin;
+    const i0 = Math.min(Math.floor(fi), nLat - 2), j0 = Math.min(Math.floor(fj), nLon - 2);
+    const wi = fi - i0, wj = fj - j0;
+    const w00 = (1 - wi) * (1 - wj), w01 = (1 - wi) * wj, w10 = wi * (1 - wj), w11 = wi * wj;
+
+    const ll = new Float64Array(nT);
+    const lp = new Float64Array(nT);
+    const strideLon = nT * nPC;
+    const strideLat = nLon * strideLon;
+    const lpStrideLat = nLon * nT;
+
+    for (let ti = 0; ti < nT; ti++) {
+      let sumLL = 0;
+      for (let k = 0; k < nPC; k++) {
+        const b00 = i0 * strideLat + j0 * strideLon + ti * nPC + k;
+        const b01 = b00 + strideLon;
+        const b10 = b00 + strideLat;
+        const b11 = b10 + strideLon;
+        const mu = mLo + mSc * (w00*(qMean[b00]+32767) + w01*(qMean[b01]+32767) + w10*(qMean[b10]+32767) + w11*(qMean[b11]+32767));
+        const sd = Math.max(1e-3, sLo + sSc * (w00*(qSd[b00]+32767) + w01*(qSd[b01]+32767) + w10*(qSd[b10]+32767) + w11*(qSd[b11]+32767)));
+        const z = (pcs[k] - mu) / sd;
+        sumLL += -0.5 * z * z - Math.log(sd);
+      }
+      ll[ti] = sumLL;
+      const l00 = i0 * lpStrideLat + j0 * nT + ti;
+      const l01 = l00 + nT;
+      const l10 = l00 + lpStrideLat;
+      const l11 = l10 + nT;
+      lp[ti] = pLo + pSc * (w00*(qLp[l00]+32767) + w01*(qLp[l01]+32767) + w10*(qLp[l10]+32767) + w11*(qLp[l11]+32767));
+    }
+
+    function normAndSummarize(logw) {
+      let mx = -Infinity;
+      for (let i = 0; i < nT; i++) if (logw[i] > mx) mx = logw[i];
+      const p = new Float64Array(nT);
+      let s = 0;
+      for (let i = 0; i < nT; i++) { p[i] = Math.exp(logw[i] - mx); s += p[i]; }
+      for (let i = 0; i < nT; i++) p[i] /= s;
+      let cdf = 0, lo5 = tArr[0], med = tArr[0], hi95 = tArr[nT - 1];
+      let got5 = false, got50 = false, got95 = false;
+      for (let i = 0; i < nT; i++) {
+        cdf += p[i];
+        if (!got5 && cdf >= 0.05) { lo5 = tArr[i]; got5 = true; }
+        if (!got50 && cdf >= 0.50) { med = tArr[i]; got50 = true; }
+        if (!got95 && cdf >= 0.95) { hi95 = tArr[i]; got95 = true; }
+      }
+      return { p, med, lo5, hi95 };
+    }
+
+    const combined = new Float64Array(nT);
+    for (let i = 0; i < nT; i++) combined[i] = ll[i] + lp[i];
+    return { flat: normAndSummarize(ll), spatial: normAndSummarize(combined) };
+  }
+
+  // --- Map rendering & drag ---
+  const canvas = document.getElementById("map");
+  const ctx = canvas.getContext("2d");
+  function lonToX(lo) { return ((lo - lonMin) / (lonMax - lonMin)) * canvas.width; }
+  function latToY(la) { return (1 - (la - latMin) / (latMax - latMin)) * canvas.height; }
+  function xyToLatLon(x, y) {
+    const rect = canvas.getBoundingClientRect();
+    const cx = (x - rect.left) * (canvas.width / rect.width);
+    const cy = (y - rect.top) * (canvas.height / rect.height);
+    const lo = lonMin + (cx / canvas.width) * (lonMax - lonMin);
+    const la = latMin + (1 - cy / canvas.height) * (latMax - latMin);
+    return [clamp(la, latMin, latMax), clamp(lo, lonMin, lonMax)];
+  }
+
+  function drawMap() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    // Subtle graticule
+    ctx.strokeStyle = "#e8e6df";
+    ctx.lineWidth = 1;
+    for (let la = 30; la <= 70; la += 10) {
+      const y = latToY(la);
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+    }
+    for (let lo = -10; lo <= 60; lo += 10) {
+      const x = lonToX(lo);
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+    }
+    // Site dots
+    ctx.fillStyle = "#b8b6ad";
+    for (const [la, lo] of meta.sites) {
+      if (la < latMin || la > latMax || lo < lonMin || lo > lonMax) continue;
+      ctx.fillRect(lonToX(lo) - 1, latToY(la) - 1, 2.2, 2.2);
+    }
+    // True findspot ring
+    const tx = lonToX(clamp(current[6], lonMin, lonMax));
+    const ty = latToY(clamp(current[5], latMin, latMax));
+    const px = lonToX(pinLon), py = latToY(pinLat);
+    if (Math.hypot(px - tx, py - ty) > 4) {
+      ctx.strokeStyle = "rgba(124, 58, 237, 0.45)";
+      ctx.setLineDash([4, 3]);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(px, py); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.strokeStyle = "#1b1b18";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(tx, ty, 6, 0, Math.PI * 2); ctx.stroke();
+
+    // Counterfactual draggable pin
+    ctx.fillStyle = "#7c3aed";
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    // Coordinate readout
+    ctx.fillStyle = "rgba(255,255,255,0.88)";
+    ctx.fillRect(8, canvas.height - 26, 205, 20);
+    ctx.fillStyle = "#333";
+    ctx.font = "11.5px -apple-system, sans-serif";
+    ctx.fillText(`Pin: ${pinLat.toFixed(2)}°N, ${pinLon.toFixed(2)}°E`, 14, canvas.height - 12);
+  }
+
+  // --- Posterior SVG ---
+  const svg = document.getElementById("postSvg");
+  function drawPosterior(res) {
+    const W = 540, H = 280, padL = 20, padR = 16, padT = 16, padB = 34;
+    const pw = W - padL - padR, ph = H - padT - padB;
+    const maxP = Math.max(...res.flat.p, ...res.spatial.p, 1e-6) * 1.12;
+    const xOf = bp => padL + (1 - bp / 10000) * pw; // 10,000 BP left -> 0 BP right
+    const yOf = val => padT + ph - (val / maxP) * ph;
+
+    function pathOf(arr) {
+      return arr.map((v, i) => `${i === 0 ? "M" : "L"}${xOf(tArr[i]).toFixed(1)},${yOf(v).toFixed(1)}`).join(" ");
+    }
+    function areaCri(arr, lo, hi) {
+      const pts = [];
+      for (let i = 0; i < nT; i++) {
+        if (tArr[i] >= lo && tArr[i] <= hi) pts.push([xOf(tArr[i]), yOf(arr[i])]);
+      }
+      if (!pts.length) return "";
+      const head = `M${pts[0][0].toFixed(1)},${(padT + ph).toFixed(1)}`;
+      const body = pts.map(([x, y]) => `L${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+      const tail = `L${pts[pts.length - 1][0].toFixed(1)},${(padT + ph).toFixed(1)} Z`;
+      return `${head} ${body} ${tail}`;
+    }
+
+    const trueBP = current[7];
+    const tx = xOf(trueBP);
+    let ticks = "";
+    for (const bp of [10000, 8000, 6000, 4000, 2000, 0]) {
+      const x = xOf(bp);
+      ticks += `<line x1="${x}" y1="${padT}" x2="${x}" y2="${padT + ph}" stroke="#efede6" />`;
+      ticks += `<text x="${x}" y="${padT + ph + 16}" text-anchor="middle" font-size="11" fill="#62605b">${bp === 0 ? "0" : (bp/1000) + "k"}</text>`;
+    }
+
+    svg.innerHTML = `
+      ${ticks}
+      <line x1="${padL}" y1="${padT + ph}" x2="${W - padR}" y2="${padT + ph}" stroke="#ccc9be" />
+      <path d="${areaCri(res.spatial.p, res.spatial.lo5, res.spatial.hi95)}" fill="rgba(124,58,237,0.18)" />
+      <path d="${pathOf(res.flat.p)}" fill="none" stroke="#d62728" stroke-width="2" stroke-dasharray="5,3" />
+      <path d="${pathOf(res.spatial.p)}" fill="none" stroke="#7c3aed" stroke-width="2.4" />
+      <line x1="${tx}" y1="${padT}" x2="${tx}" y2="${padT + ph}" stroke="#111" stroke-width="1.6" />
+      <text x="${Math.min(W - padR - 4, Math.max(padL + 4, tx + 5))}" y="${padT + 13}" font-size="11" font-weight="600" fill="#111">¹⁴C: ${Math.round(trueBP).toLocaleString()} BP</text>
+      <text x="${W / 2}" y="${H - 4}" text-anchor="middle" font-size="11.5" fill="#62605b">Date (years before present)</text>
+    `;
+
+    const km = haversineKm(current[5], current[6], pinLat, pinLon);
+    const shift = Math.round(res.flat.med - baseFlatMed);
+    document.getElementById("stSpatMed").textContent = `${Math.round(res.spatial.med).toLocaleString()} BP`;
+    document.getElementById("stSpatCri").textContent = `90% CrI: ${Math.round(res.spatial.lo5).toLocaleString()}–${Math.round(res.spatial.hi95).toLocaleString()}`;
+    document.getElementById("stFlatMed").textContent = `${Math.round(res.flat.med).toLocaleString()} BP`;
+    document.getElementById("stFlatCri").textContent = `90% CrI: ${Math.round(res.flat.lo5).toLocaleString()}–${Math.round(res.flat.hi95).toLocaleString()}`;
+    document.getElementById("stTrue").textContent = `${Math.round(trueBP).toLocaleString()} BP`;
+    document.getElementById("stShift").textContent = km < 15
+      ? "At true findspot"
+      : `Moved ${Math.round(km).toLocaleString()} km · flat shift ${shift >= 0 ? "+" : ""}${shift.toLocaleString()} y`;
+  }
+
+  function render() {
+    drawMap();
+    const pcs = current.slice(8, 13);
+    drawPosterior(invertAt(pcs, pinLat, pinLon));
+  }
+
+  function selectSample(s) {
+    current = s;
+    pinLat = clamp(s[5], latMin, latMax);
+    pinLon = clamp(s[6], lonMin, lonMax);
+    baseFlatMed = invertAt(s.slice(8, 13), pinLat, pinLon).flat.med;
+    document.getElementById("sampleMeta").innerHTML =
+      `<strong>${s[0]}</strong> · ${s[1]} · ${s[2]} (${s[3]}, ${s[4]}) · True date: <strong>${Math.round(s[7]).toLocaleString()} BP</strong>`;
+    document.querySelectorAll("#featuredChips button").forEach(b => b.classList.toggle("active", b.dataset.gid === s[0]));
+    render();
+  }
+
+  // Featured chips
+  const chipsEl = document.getElementById("featuredChips");
+  for (const f of meta.featured) {
+    const b = document.createElement("button");
+    b.className = "chip";
+    b.dataset.gid = f.gid;
+    b.textContent = f.label;
+    b.onclick = () => selectSample(byGid.get(f.gid));
+    chipsEl.appendChild(b);
+  }
+
+  // Search box
+  const searchEl = document.getElementById("search");
+  const listEl = document.getElementById("resultsList");
+  searchEl.addEventListener("input", () => {
+    const q = searchEl.value.trim().toLowerCase();
+    if (!q) { listEl.style.display = "none"; return; }
+    const hits = [];
+    for (const s of samples) {
+      if (
+        s[0].toLowerCase().includes(q) ||
+        s[1].toLowerCase().includes(q) ||
+        s[2].toLowerCase().includes(q) ||
+        s[3].toLowerCase().includes(q)
+      ) {
+        hits.push(s);
+        if (hits.length >= 25) break;
+      }
+    }
+    listEl.innerHTML = hits.map(s =>
+      `<div data-gid="${s[0]}"><strong>${s[0]}</strong> · ${s[1]} — ${s[2]} (${s[3]}, ${Math.round(s[7]).toLocaleString()} BP)</div>`
+    ).join("") || `<div>No matches for "${q}"</div>`;
+    listEl.style.display = "block";
+    listEl.querySelectorAll("[data-gid]").forEach(el => {
+      el.onclick = () => {
+        selectSample(byGid.get(el.dataset.gid));
+        listEl.style.display = "none";
+        searchEl.value = "";
+      };
+    });
+  });
+  document.addEventListener("click", e => {
+    if (!e.target.closest(".dropdown")) listEl.style.display = "none";
+  });
+
+  // Reset & preset counterfactual locations
+  document.getElementById("resetBtn").onclick = () => {
+    pinLat = clamp(current[5], latMin, latMax);
+    pinLon = clamp(current[6], lonMin, lonMax);
+    render();
+  };
+  document.querySelectorAll("[data-move]").forEach(btn => {
+    btn.onclick = () => {
+      const [la, lo] = btn.dataset.move.split(",").map(Number);
+      pinLat = clamp(la, latMin, latMax);
+      pinLon = clamp(lo, lonMin, lonMax);
+      render();
+    };
+  });
+
+  // Pointer drag on canvas
+  let dragging = false;
+  function moveFromEvent(e) {
+    const pt = e.touches ? e.touches[0] : e;
+    [pinLat, pinLon] = xyToLatLon(pt.clientX, pt.clientY);
+    render();
+  }
+  canvas.addEventListener("mousedown", e => { dragging = true; moveFromEvent(e); });
+  window.addEventListener("mousemove", e => { if (dragging) moveFromEvent(e); });
+  window.addEventListener("mouseup", () => { dragging = false; });
+  canvas.addEventListener("touchstart", e => { dragging = true; moveFromEvent(e); e.preventDefault(); }, { passive: false });
+  canvas.addEventListener("touchmove", e => { if (dragging) { moveFromEvent(e); e.preventDefault(); } }, { passive: false });
+  window.addEventListener("touchend", () => { dragging = false; });
+
+  selectSample(current);
+})();
+</script>
+</body>
+</html>

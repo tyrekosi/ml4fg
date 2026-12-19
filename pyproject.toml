@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gpbayes"
+version = "1.0.0"
+description = "Dating ancient genomes by inverting a spatiotemporal Gaussian-process ancestry field"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy==2.5.4",
+    "pandas==3.1.1",
+    "scipy==1.18.1",
+    "scikit-learn==1.9.1",
+    "matplotlib==3.11.2",
+    "pyarrow==26.0.1",
+]
+
+[project.optional-dependencies]
+interface = []
+yaml = ["PyYAML>=6.0"]
+dev = ["pytest>=8.0"]
+
+[tool.setuptools.packages.find]
+include = ["gpbayes*"]

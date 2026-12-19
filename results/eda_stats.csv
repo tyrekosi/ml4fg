@@ -1,0 +1,8 @@
+stat,value
+direct date quantile 0.1,1227.0
+direct date quantile 0.25,2023.5
+direct date quantile 0.5,3775.0
+direct date quantile 0.75,5194.5
+direct date quantile 0.9,6939.500000000001
+direct date sd (median),54.0
+spearman date~snps,-0.0008477002979221227

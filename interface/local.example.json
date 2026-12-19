@@ -1,0 +1,7 @@
+{
+  "_": "Copy to local.json (git-ignored) to prefill the local demo on your own machine.",
+  "_file": "A consumer DNA export path; personal data stays out of git.",
+  "default_file": "/path/to/your_export.txt",
+  "_gid": "...or an AADR individual id instead.",
+  "default_gid": "I22232.AG"
+}

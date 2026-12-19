@@ -1,0 +1,8 @@
+key,value
+flat_boot_delta,-4.5
+flat_boot_abs_delta,4.5
+flat_boot_ci_lo,-34.3
+flat_boot_ci_hi,26.1
+spatial_boot_delta,33.2
+spatial_boot_ci_lo,-12.0
+spatial_boot_ci_hi,77.1

@@ -1,0 +1,13 @@
+step,n
+"AADR v66 compatibility_HO, all entries",27594
+Ancient (date > 0),19119
+"West Eurasia (lat (25, 72), lon (-20, 60))",14307
+Holocene (100-10000 BP),14032
+QC assessment = PASS,13090
+Not Ignore_/outlier/contaminated group,12148
+">= 20,000 SNPs covered",10295
+One entry per individual,9528
+Drop 1st-degree relatives,8805
+  -> direct 14C dated (train/test),4238
+  -> context dated (application set),4418
+"Present-day West Eurasians (PCA basis, >=200k SNPs)",2014
