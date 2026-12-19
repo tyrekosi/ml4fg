@@ -1221,7 +1221,12 @@
     WHG: ["#1f77b4", "Western HG"], EHG: ["#9467bd", "Eastern HG"], CHG: ["#8c564b", "Caucasus HG"],
     IranN: ["#d62728", "Iran farmer"], AnatoliaN: ["#2ca02c", "Anatolia farmer"], LevantN: ["#e377c2", "Levant farmer"],
     NAfrica: ["#7f7f7f", "N African forager"], Steppe: ["#ff7f0e", "Yamnaya"],
+    Natufian: ["#bcbd22", "Natufian"], Yoruba: ["#17becf", "Sub-Saharan African"],
+    LevantBA: ["#f4a0cd", "Levant Bronze Age"], AnatoliaBA: ["#74c476", "Anatolia Bronze Age"],
+    IranChL: ["#ef7372", "Iran Chalcolithic"],
   };
+  // A pool may name a source this map has not been given a colour for; never let that break the panel.
+  const src = k => SRC[k] || (SRC[k] = ["#999999", label(k)]);
   const groupN = new Map();
   for (const r of samples) if (!isExtra(r)) groupN.set(r[S.group], (groupN.get(r[S.group]) || 0) + 1);
   const svgEl = (tag, at, text) => {
@@ -1250,21 +1255,26 @@
     const grp = s[S.group];
     add(`group:${grp}`, `${own ? "Its group" : "Group fit"}: ${label(grp)} (${groupN.get(grp) || 0} dated genomes)`);
 
-    const W = 960, L = 200, R = 190, BW = W - L - R, RH = 22, BH = 14;
+    const W = 960, L = 224, R = 176, BW = W - L - R, RH = 22, BH = 14;
     const used = [...new Set(rows.flatMap(r => r.src || []))];
-    const H = 30 + rows.length * RH + 6;
+    const legLines = Math.max(1, Math.ceil(used.length / 5));
+    const top = 10 + legLines * 18;
+    const H = top + rows.length * RH + 6;
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
     svg.replaceChildren();
     // legend
-    let lx = L;
+    let lx = L, ly = 4;
     for (const k of used) {
-      svg.append(svgEl("rect", { x: lx, y: 4, width: 10, height: 10, fill: SRC[k][0] }));
-      const t = svgEl("text", { x: lx + 14, y: 13, "font-size": 12, fill: "#111" }, SRC[k][1]);
+      const t = svgEl("text", { x: 0, y: 0, "font-size": 12, fill: "#111" }, src(k)[1]);
       svg.append(t);
-      lx += 14 + t.getComputedTextLength() + 16;
+      const tw = t.getComputedTextLength();
+      if (lx > L && lx + 14 + tw > W) { lx = L; ly += 18; }
+      svg.append(svgEl("rect", { x: lx, y: ly, width: 10, height: 10, fill: src(k)[0] }));
+      t.setAttribute("x", lx + 14); t.setAttribute("y", ly + 9);
+      lx += 14 + tw + 16;
     }
     rows.forEach((r, i) => {
-      const y = 30 + i * RH;
+      const y = top + i * RH;
       if (r.kind !== "head" && i > 0 && rows[i - 1].label === r.label) r = { ...r, label: "" };   // pool named once
       if (r.kind === "head") {
         svg.append(svgEl("text", { x: 0, y: y + 15, "font-size": 12.5, "font-weight": 700, fill: "#111" }, r.label));
@@ -1280,8 +1290,8 @@
       r.w.forEach((v, j) => {
         const wpx = BW * Math.max(0, v) / tot;
         if (wpx <= 0) return;
-        const rect = svgEl("rect", { x, y: y + (RH - BH) / 2, width: wpx, height: BH, fill: SRC[r.src[j]][0] });
-        rect.append(svgEl("title", {}, `${SRC[r.src[j]][1]}: ${(100 * v).toFixed(0)}%` + (r.se ? ` ± ${(100 * r.se[j]).toFixed(0)}` : "")));
+        const rect = svgEl("rect", { x, y: y + (RH - BH) / 2, width: wpx, height: BH, fill: src(r.src[j])[0] });
+        rect.append(svgEl("title", {}, `${src(r.src[j])[1]}: ${(100 * v).toFixed(0)}%` + (r.se ? ` ± ${(100 * r.se[j]).toFixed(0)}` : "")));
         svg.append(rect);
         if (wpx > 34) svg.append(svgEl("text", { x: x + wpx / 2, y: y + 15, "font-size": 11, "text-anchor": "middle", fill: "#fff" }, `${Math.round(100 * v)}%`));
         x += wpx;
@@ -1350,7 +1360,13 @@
     [...stepsEl.children].forEach((b, k) => b.setAttribute("aria-current", k + 1 === state.step ? "step" : "false"));
     drawFigure();
     drawPCA();
-    if (whereGenome !== state.i) { whereGenome = state.i; updateWhere(true); drawAdmix(); drawNear(); }
+    if (whereGenome !== state.i) {
+      whereGenome = state.i;
+      for (const f of [updateWhere, drawAdmix, drawNear]) {   // one panel failing must not take the others down
+        try { Promise.resolve(f === updateWhere ? f(true) : f()).catch(e => console.error(f.name, e)); }
+        catch (e) { console.error(f.name, e); }
+      }
+    }
     const h = new URLSearchParams({ step: state.step, genome: samples[state.i][S.gid] });
     if (state.step === 5 && state.alt) h.set("at", `${state.alt.lat.toFixed(2)},${state.alt.lon.toFixed(2)}`);
     history.replaceState(null, "", "#" + h.toString());
