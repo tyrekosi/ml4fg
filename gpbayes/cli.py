@@ -140,11 +140,20 @@ def cmd_figures(args: argparse.Namespace) -> None:
         _run_script(str(path.relative_to(ROOT)))
 
 
+def _build_explorer() -> None:
+    """Held-out fields per site fold (fit once, ~1 min), then the static explorer's data files."""
+    from gpbayes.paths import WEB_RESULTS_DIR
+    from gpbayes.splits import N_FOLDS
+    if not all((WEB_RESULTS_DIR / f"field_fold{k}.npz").exists() for k in range(N_FOLDS)):
+        _run_script("interface/export_fields.py")
+    _run_script("interface/build.py")
+
+
 def cmd_interface(args: argparse.Namespace) -> None:
     if args.serve:
         _run_script("interface/serve.py")
     else:
-        _run_script("interface/build.py")
+        _build_explorer()
 
 
 def cmd_fast(args: argparse.Namespace) -> None:
@@ -155,7 +164,7 @@ def cmd_fast(args: argparse.Namespace) -> None:
         for script in scripts:
             _run_script(script)
     cmd_figures(args)
-    _run_script("interface/build.py")
+    _build_explorer()
 
 
 def cmd_all(args: argparse.Namespace) -> None:
@@ -164,7 +173,8 @@ def cmd_all(args: argparse.Namespace) -> None:
     cmd_pipeline(args_pipe)
     cmd_studies(args_pipe)
     cmd_figures(argparse.Namespace(force=False))
-    _run_script("interface/build.py")
+    _run_script("interface/export_fields.py")
+    _build_explorer()
 
 
 def cmd_list(_args: argparse.Namespace) -> None:

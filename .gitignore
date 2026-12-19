@@ -20,6 +20,7 @@ results/validation/arrays_*.npz
 results/validation/per_sample_*.parquet
 results/studies/field_*.npz
 results/studies/*_per_sample.parquet
+results/web/field_fold*.npz
 results/case_studies/*.pkl
 results/case_studies/*.parquet
 results/logs/

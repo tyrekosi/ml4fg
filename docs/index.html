@@ -1,796 +1,688 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>GP-Bayes — Dating ancient genomes by inverting an ancestry field</title>
-  <style>
-    :root {
-      --bg: #f6f6f4;
-      --card: #ffffff;
-      --ink: #111111;
-      --muted: #5c5c57;
-      --border: #e3e2dc;
-      --lik: #E69F00;
-      --lik-text: #9A6A00;
-      --pri: #9ECAE1;
-      --pri-text: #3A7DB0;
-      --post: #08519C;
-      --pin: #D62728;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      background: var(--bg);
-      color: var(--ink);
-      line-height: 1.45;
-    }
-    .wrap {
-      max-width: 1160px;
-      margin: 0 auto;
-      padding: 18px 20px 36px;
-    }
-    /* Slide deck stage */
-    .stage {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 20px 24px 18px;
-      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
-    }
-    .stage-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      gap: 12px;
-      margin-bottom: 14px;
-    }
-    .stage-head h1 {
-      margin: 0;
-      font-size: clamp(18px, 2.5vw, 27px);
-      font-weight: 700;
-      letter-spacing: -0.015em;
-    }
-    .step-badge {
-      font-size: 16px;
-      font-weight: 600;
-      color: #777;
-      white-space: nowrap;
-    }
-    .stage-body {
-      display: grid;
-      grid-template-columns: 310px 1fr;
-      gap: 22px;
-      align-items: stretch;
-    }
-    @media (max-width: 860px) {
-      .stage-body { grid-template-columns: 1fr; }
-    }
-    /* Left: map column */
-    .map-col {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    canvas#map {
-      width: 100%;
-      height: auto;
-      display: block;
-      border: 1px solid #999;
-      border-radius: 3px;
-      background: #ffffff;
-      cursor: default;
-    }
-    canvas#map.draggable {
-      cursor: crosshair;
-      border-color: var(--post);
-      box-shadow: 0 0 0 2px rgba(8, 81, 156, 0.12);
-    }
-    .map-hint {
-      font-size: 12px;
-      color: var(--muted);
-      min-height: 32px;
-    }
-    /* Right: 3 stacked curve panels */
-    .curves-col {
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-    }
-    svg#curves {
-      width: 100%;
-      height: auto;
-      display: block;
-    }
-    /* Step navigation bar */
-    .nav-bar {
-      margin-top: 14px;
-      padding-top: 12px;
-      border-top: 1px solid var(--border);
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-    }
-    .nav-btns {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    button.btn {
-      background: #fff;
-      border: 1px solid #cfcec7;
-      border-radius: 6px;
-      padding: 6px 13px;
-      font-size: 13px;
-      font-weight: 500;
-      cursor: pointer;
-      color: var(--ink);
-    }
-    button.btn:hover:not(:disabled) { background: #f2f1ec; }
-    button.btn:disabled { opacity: 0.4; cursor: default; }
-    button.btn.primary {
-      background: var(--post);
-      border-color: var(--post);
-      color: #fff;
-    }
-    button.btn.primary:hover:not(:disabled) { background: #063f7a; }
-    .dots {
-      display: flex;
-      gap: 6px;
-      align-items: center;
-    }
-    .dot {
-      width: 28px;
-      height: 28px;
-      border-radius: 999px;
-      border: 1px solid #cfcec7;
-      background: #fff;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      color: var(--muted);
-    }
-    .dot.active {
-      background: var(--post);
-      border-color: var(--post);
-      color: #fff;
-    }
-    .readout {
-      font-size: 12.5px;
-      color: var(--muted);
-    }
-    .readout strong { color: var(--ink); }
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>When did they live? Dating ancient genomes by inverting an ancestry field</title>
+<meta name="description" content="A step-by-step look at how GP-Bayes dates an ancient genome from its ancestry and findspot, using the held-out posteriors from the report.">
+<style>
+  :root {
+    --ink: #111;
+    --grey: #737373;
+    --rule: #d9d9d9;
+    --lik: #E69F00;
+    --lik-ink: #9A6A00;
+    --pri: #9ECAE1;
+    --pri-ink: #3A7DB0;
+    --post: #08519C;
+    --pin: #D62728;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: #fff;
+    color: var(--ink);
+    font: 16px/1.5 Arial, "Helvetica Neue", Helvetica, sans-serif;
+  }
+  main { max-width: 1120px; margin: 0 auto; padding: 28px 24px 56px; }
+  a { color: var(--post); }
+  button { font: inherit; color: inherit; }
 
-    /* Interactive explorer drawer */
-    .explorer {
-      margin-top: 14px;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 16px 20px;
-    }
-    .explorer-head {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 10px;
-    }
-    .explorer-head h2 {
-      margin: 0;
-      font-size: 14.5px;
-      font-weight: 600;
-    }
-    .controls {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
-    }
-    .dropdown { position: relative; flex: 1 1 280px; }
-    input[type="search"] {
-      width: 100%;
-      padding: 7px 10px;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      font-size: 13px;
-    }
-    .results-list {
-      position: absolute;
-      top: 100%;
-      left: 0;
-      right: 0;
-      background: #fff;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      max-height: 230px;
-      overflow-y: auto;
-      z-index: 20;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
-      display: none;
-    }
-    .results-list div {
-      padding: 7px 10px;
-      font-size: 12.5px;
-      cursor: pointer;
-      border-bottom: 1px solid #f4f2ec;
-    }
-    .results-list div:hover { background: #f3f6fa; }
-    .chips {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-top: 9px;
-      align-items: center;
-    }
-    .chips-label {
-      font-size: 11.5px;
-      font-weight: 600;
-      color: var(--muted);
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      margin-right: 4px;
-    }
-    button.chip {
-      background: #f4f4f0;
-      border: 1px solid var(--border);
-      border-radius: 999px;
-      padding: 4px 10px;
-      font-size: 12px;
-      cursor: pointer;
-      color: var(--ink);
-    }
-    button.chip:hover { background: #e8eef6; border-color: #c2d6ea; }
-    button.chip.active {
-      background: var(--post);
-      border-color: var(--post);
-      color: #fff;
-    }
+  header.top {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap;
+    padding-bottom: 12px; border-bottom: 1px solid var(--rule);
+  }
+  header.top p { margin: 0; color: var(--grey); font-size: 14px; }
+  header.top strong { color: var(--ink); font-weight: 700; }
+  header.top nav a { font-size: 14px; margin-left: 16px; }
 
-    footer {
-      margin-top: 14px;
-      font-size: 12px;
-      color: var(--muted);
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    footer a { color: var(--post); text-decoration: none; }
-    footer a:hover { text-decoration: underline; }
-    code {
-      background: #ecece6;
-      padding: 1px 5px;
-      border-radius: 4px;
-      font-size: 11.5px;
-    }
-  </style>
+  .slide-head {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 16px;
+    margin: 28px 0 4px;
+  }
+  .slide-head h1 { margin: 0; font-size: clamp(22px, 3vw, 30px); font-weight: 700; letter-spacing: -0.01em; }
+  .slide-head .count { color: var(--grey); font-size: 18px; white-space: nowrap; }
+
+  #fig { display: block; margin-top: 12px; width: 100%; height: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #fig text { font-family: Arial, "Helvetica Neue", Helvetica, sans-serif; }
+  #fig .halo { paint-order: stroke; stroke: #fff; stroke-width: 8px; stroke-linejoin: round; }
+  #fig.movable .map-hit { cursor: crosshair; }
+
+  .caption { margin: 4px 0 0; max-width: 46em; min-height: 3em; font-size: 17px; }
+  .caption .aside { color: var(--grey); }
+
+  .controls {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+    margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--rule);
+  }
+  .steps { display: flex; gap: 2px; flex-wrap: wrap; }
+  .steps button {
+    background: none; border: 0; border-bottom: 2px solid transparent;
+    padding: 4px 8px; font-size: 14px; color: var(--grey); cursor: pointer;
+  }
+  .steps button[aria-current="step"] { color: var(--ink); border-bottom-color: var(--ink); }
+  .steps button:hover { color: var(--ink); }
+  .pager button {
+    background: #fff; border: 1px solid #bdbdbd; border-radius: 3px;
+    padding: 5px 14px; font-size: 14px; cursor: pointer; margin-left: 6px;
+  }
+  .pager button:hover:not(:disabled) { border-color: var(--ink); }
+  .pager button:disabled { color: #bbb; border-color: #e3e3e3; cursor: default; }
+  .pager button.next:not(:disabled) { background: var(--ink); border-color: var(--ink); color: #fff; }
+
+  .places { margin: 10px 0 0; font-size: 14px; color: var(--grey); }
+  .places button {
+    background: none; border: 0; padding: 0; margin: 0 2px; color: var(--post);
+    text-decoration: underline; text-underline-offset: 2px; cursor: pointer; font-size: 14px;
+  }
+  .places[hidden] { display: none; }
+
+  section.more { margin-top: 48px; }
+  section.more h2 { font-size: 20px; margin: 0 0 4px; }
+  section.more > p { margin: 0 0 14px; color: var(--grey); font-size: 15px; max-width: 46em; }
+
+  .search { position: relative; max-width: 520px; margin-bottom: 14px; }
+  .search input {
+    width: 100%; padding: 8px 10px; font: inherit; font-size: 15px;
+    border: 1px solid #bdbdbd; border-radius: 3px;
+  }
+  .search input:focus { outline: 2px solid var(--post); outline-offset: -1px; border-color: var(--post); }
+
+  table.genomes { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+  table.genomes th {
+    text-align: left; font-weight: 400; color: var(--grey); font-size: 13px;
+    border-bottom: 1px solid var(--ink); padding: 6px 10px 6px 0;
+  }
+  table.genomes td { border-bottom: 1px solid var(--rule); padding: 7px 10px 7px 0; vertical-align: top; }
+  table.genomes td.num, table.genomes th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  table.genomes tbody tr { cursor: pointer; }
+  table.genomes tbody tr:hover td { background: #f5f8fb; }
+  table.genomes tbody tr[aria-selected="true"] td { background: #eaf1f8; }
+  table.genomes .sub { color: var(--grey); font-size: 13px; }
+  table.genomes .miss { color: var(--pin); }
+  .empty { color: var(--grey); font-size: 14px; padding: 8px 0; }
+
+  .loading { color: var(--grey); padding: 40px 0; }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  @media (max-width: 640px) {
+    main { padding: 18px 14px 40px; }
+    .caption { font-size: 16px; }
+    table.genomes .hide-narrow { display: none; }
+  }
+</style>
 </head>
 <body>
-  <div class="wrap">
-    <!-- 5-step interactive presentation stage (mirrors motya_steps.pptx) -->
-    <section class="stage">
-      <div class="stage-head">
-        <h1 id="slideTitle">Found here. When did they live?</h1>
-        <div class="step-badge" id="stepBadge">1/5</div>
-      </div>
+<main>
+  <header class="top">
+    <p><strong>When did they live?</strong> Dating ancient genomes by inverting a spatiotemporal ancestry field</p>
+    <nav><a href="https://github.com/tyrekosi/ml4fg">Code</a></nav>
+  </header>
 
-      <div class="stage-body">
-        <div class="map-col">
-          <canvas id="map" width="320" height="390"></canvas>
-          <div class="map-hint" id="mapHint">Loading field grid…</div>
-        </div>
-
-        <div class="curves-col">
-          <svg id="curves" viewBox="0 0 740 420"></svg>
-        </div>
-      </div>
-
-      <div class="nav-bar">
-        <div class="nav-btns">
-          <button id="prevBtn" class="btn">← Prev</button>
-          <div class="dots" id="stepDots"></div>
-          <button id="nextBtn" class="btn primary">Next →</button>
-        </div>
-        <div class="readout" id="readout">Use ← / → keys or click steps 1–5</div>
-      </div>
-    </section>
-
-    <!-- Free explorer controls -->
-    <section class="explorer">
-      <div class="explorer-head">
-        <h2>Explore any of the 4,238 genomes &amp; counterfactual places</h2>
-        <div class="readout" id="sampleBanner">Loading…</div>
-      </div>
-
-      <div class="controls">
-        <div class="dropdown">
-          <input id="search" type="search" placeholder="Search 4,238 directly dated genomes by ID, group, locality, or country…" autocomplete="off" />
-          <div id="resultsList" class="results-list"></div>
-        </div>
-        <button id="resetPlaceBtn" class="btn">Reset pin to true site</button>
-      </div>
-
-      <div class="chips" id="featuredChips">
-        <span class="chips-label">Genomes:</span>
-      </div>
-
-      <div class="chips" id="placeChips">
-        <span class="chips-label">Move pin to:</span>
-        <button class="chip" data-place="Prague,50.08,14.42">Prague (slide 5)</button>
-        <button class="chip" data-place="Motya, Sicily,37.54,12.26">Motya, Sicily</button>
-        <button class="chip" data-place="Verteba Cave,48.79,25.87">Ukraine (Trypillia)</button>
-        <button class="chip" data-place="Britain,52.17,0.11">Britain</button>
-        <button class="chip" data-place="Anatolia,38.50,33.00">Anatolia</button>
-        <button class="chip" data-place="Pontic Steppe,53.50,50.50">Pontic Steppe</button>
-      </div>
-    </section>
-
-    <footer>
-      <div>
-        <strong>Illustration, not held-out evaluation:</strong> the GP field here was fit on all 4,238 directly dated
-        individuals and inverted live in JavaScript over a <code>1° × 1° × 250 yr</code> grid (5 PCs).
-        Held-out cross-validation numbers are in <code>results/table_cv.csv</code>.
-      </div>
-      <div>
-        Private consumer DNA? Run <code>uv run gpbayes interface --serve</code> locally ·
-        <a href="https://github.com/tyrekosi/ml4fg">github.com/tyrekosi/ml4fg</a>
-      </div>
-    </footer>
+  <div class="slide-head">
+    <h1 id="title">Found here. When did they live?</h1>
+    <span class="count" id="count">1/5</span>
   </div>
 
+  <svg id="fig" class="movable" role="img" aria-labelledby="title caption"></svg>
+  <p class="loading" id="loading">Loading the ancestry field…</p>
+  <p class="caption" id="caption" aria-live="polite"></p>
+  <p class="places" id="places" hidden>Move the pin: <span id="placeLinks"></span></p>
+
+  <div class="controls">
+    <div class="steps" id="steps" role="tablist" aria-label="Steps"></div>
+    <div class="pager">
+      <button id="prev" type="button">← Back</button>
+      <button id="next" type="button" class="next">Next →</button>
+    </div>
+  </div>
+
+  <section class="more">
+    <h2>Try another genome</h2>
+    <p>Any of the 4,238 radiocarbon-dated genomes. Estimates are held out: the model never saw the genome's site.</p>
+    <div class="search">
+      <label class="visually-hidden" for="q">Search genomes</label>
+      <input id="q" type="search" placeholder="Search by sample ID, group, place or country" autocomplete="off" spellcheck="false">
+    </div>
+    <table class="genomes">
+      <thead>
+        <tr>
+          <th>Genome</th>
+          <th class="hide-narrow">Findspot</th>
+          <th class="num">¹⁴C date</th>
+          <th class="num">Estimate (90% interval)</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="empty" id="empty" hidden></div>
+  </section>
+
+</main>
+
 <script>
-(async function() {
-  const [meta, samples, buf] = await Promise.all([
+"use strict";
+(async function () {
+  // ---------- data ----------
+  const [meta, samples, llBuf] = await Promise.all([
     fetch("data/meta.json").then(r => r.json()),
     fetch("data/samples.json").then(r => r.json()),
-    fetch("data/field.bin").then(r => r.arrayBuffer()),
+    fetch("data/loglik.bin").then(r => r.arrayBuffer()),
   ]);
+  // samples.json rows: [gid, group, locality, country, region, lat, lon, date, pc1..pc5, fold]
+  const S = { gid: 0, group: 1, loc: 2, country: 3, lat: 5, lon: 6, date: 7, pc: 8, fold: 13 };
+  const GRID = Float64Array.from(meta.prior.grid);          // candidate dates, 0..10,000 BP every 50 y
+  const G = GRID.length;
+  const LL = new Int16Array(llBuf);                         // exact held-out log-likelihood at findspot
+  const LL_SCALE = meta.loglik_floor / 32767;
+  const index = new Map(samples.map((s, i) => [s[S.gid], i]));
+  const featured = meta.featured.filter(f => index.has(f.gid));
 
-  const SLIDE_TITLES = [
+  // ---------- spatial prior, p(date | place), from the other folds' genomes ----------
+  const RAD = Math.PI / 180;
+  function logPrior(lat, lon, fold) {
+    const { bw_km, bw_t, floor } = meta.prior;
+    const p = new Float64Array(G);
+    const cl = Math.cos(lat * RAD);
+    for (const s of samples) {
+      if (s[S.fold] === fold) continue;
+      const dla = (s[S.lat] - lat) * RAD, dlo = (s[S.lon] - lon) * RAD;
+      const a = Math.sin(dla / 2) ** 2 + cl * Math.cos(s[S.lat] * RAD) * Math.sin(dlo / 2) ** 2;
+      const km = 12742 * Math.asin(Math.sqrt(Math.min(1, Math.max(0, a))));
+      const w = Math.exp(-0.5 * (km / bw_km) ** 2) + 1e-6;
+      const t0 = s[S.date];
+      const lo = Math.max(0, Math.floor((t0 - 6 * bw_t) / 50)), hi = Math.min(G - 1, Math.ceil((t0 + 6 * bw_t) / 50));
+      for (let g = lo; g <= hi; g++) p[g] += w * Math.exp(-0.5 * ((GRID[g] - t0) / bw_t) ** 2);
+    }
+    let sum = 0;
+    for (let g = 0; g < G; g++) sum += p[g];
+    for (let g = 0; g < G; g++) p[g] = Math.log(p[g] / sum * (1 - floor) + floor / G);
+    return p;
+  }
+
+  // ---------- held-out field grids, loaded per fold on demand ----------
+  const [nLat, nLon, nT, nPC] = meta.shape;
+  const lat0 = meta.lat[0], lon0 = meta.lon[0], tStep = meta.t[1] - meta.t[0];
+  const fields = new Map();
+  function loadField(k) {
+    if (!fields.has(k)) {
+      fields.set(k, fetch(`data/field_fold${k}.bin`).then(r => r.arrayBuffer()).then(buf => {
+        const q = new Int16Array(buf), n = nLat * nLon * nT * nPC, f = meta.folds[k];
+        return { mean: q.subarray(0, n), sd: q.subarray(n, 2 * n), mq: f.mean_q, sq: f.sd_q };
+      }));
+    }
+    return fields.get(k);
+  }
+  // Catmull-Rom weights from the 250-year field nodes onto the 50-year date grid
+  const TW = Array.from(GRID, t => {
+    const u = (t - meta.t[0]) / tStep, i = Math.min(Math.floor(u), nT - 2), s = u - i;
+    const w = [(-(s ** 3) + 2 * s ** 2 - s) / 2, (3 * s ** 3 - 5 * s ** 2 + 2) / 2, (-3 * s ** 3 + 4 * s ** 2 + s) / 2, (s ** 3 - s ** 2) / 2];
+    return [-1, 0, 1, 2].map((o, j) => [Math.min(Math.max(i + o, 0), nT - 1), w[j]]);
+  });
+  function gridLogLik(F, pcs, lat, lon) {
+    const fi = lat - lat0, fj = lon - lon0;
+    const i0 = Math.min(Math.floor(fi), nLat - 2), j0 = Math.min(Math.floor(fj), nLon - 2);
+    const wi = fi - i0, wj = fj - j0;
+    const corners = [[i0, j0, (1 - wi) * (1 - wj)], [i0, j0 + 1, (1 - wi) * wj], [i0 + 1, j0, wi * (1 - wj)], [i0 + 1, j0 + 1, wi * wj]];
+    const mu = new Float64Array(nT * nPC), sd = new Float64Array(nT * nPC);
+    for (const [i, j, w] of corners) {
+      const base = (i * nLon + j) * nT * nPC;
+      for (let m = 0; m < nT * nPC; m++) {
+        mu[m] += w * (F.mq[0] + F.mq[1] * (F.mean[base + m] + 32767));
+        sd[m] += w * (F.sq[0] + F.sq[1] * (F.sd[base + m] + 32767));
+      }
+    }
+    const ll = new Float64Array(G);
+    for (let g = 0; g < G; g++) {
+      for (let k = 0; k < nPC; k++) {
+        let m = 0, s = 0;
+        for (const [ti, w] of TW[g]) { m += w * mu[ti * nPC + k]; s += w * sd[ti * nPC + k]; }
+        s = Math.max(s, 1e-3);
+        const z = (pcs[k] - m) / s;
+        ll[g] += -0.5 * z * z - Math.log(s);
+      }
+    }
+    return ll;
+  }
+
+  // ---------- posterior helpers ----------
+  function normalise(logw) {
+    let mx = -Infinity;
+    for (const v of logw) if (v > mx) mx = v;
+    const p = new Float64Array(logw.length);
+    let sum = 0;
+    for (let i = 0; i < p.length; i++) { p[i] = Math.exp(logw[i] - mx); sum += p[i]; }
+    for (let i = 0; i < p.length; i++) p[i] /= sum;
+    return p;
+  }
+  function quantile(p, q) {
+    let c = 0;
+    for (let i = 0; i < p.length; i++) { c += p[i]; if (c >= q) return GRID[i]; }
+    return GRID[p.length - 1];
+  }
+  function peaks(p) {   // modes holding at least 20% of the posterior
+    const out = [];
+    let start = 0;
+    for (let i = 1; i <= p.length; i++) {
+      const valley = i === p.length || (p[i] < p[i - 1] && i + 1 < p.length && p[i] <= p[i + 1]);
+      if (valley) {
+        let mass = 0, top = start;
+        for (let j = start; j <= Math.min(i, p.length - 1); j++) { mass += p[j]; if (p[j] > p[top]) top = j; }
+        if (mass >= 0.2) out.push(GRID[top]);
+        start = i;
+      }
+    }
+    return out;
+  }
+  function infer(lik, prior) {
+    const post = normalise(lik.map((v, i) => v + prior[i]));
+    return { lik: normalise(lik), prior: normalise(prior), post,
+             med: quantile(post, 0.5), lo: quantile(post, 0.05), hi: quantile(post, 0.95) };
+  }
+  function atFindspot(i) {
+    const s = samples[i];
+    const lik = new Float64Array(G);
+    for (let g = 0; g < G; g++) lik[g] = LL[i * G + g] * LL_SCALE;
+    return infer(lik, logPrior(s[S.lat], s[S.lon], s[S.fold]));
+  }
+  const findspotCache = new Map();
+  function findspot(i) {
+    if (!findspotCache.has(i)) findspotCache.set(i, atFindspot(i));
+    return findspotCache.get(i);
+  }
+
+  // ---------- formatting ----------
+  const fmt = v => Math.round(v).toLocaleString("en-US");
+  const esc = v => String(v).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  function placeName(s) {
+    const f = featured.find(x => x.gid === s[S.gid]);
+    if (f) return f.place;
+    const loc = (s[S.loc] || "").split("(")[0].replace(/-/g, " ").trim();
+    return loc ? `${loc}, ${s[S.country]}` : s[S.country];
+  }
+  const shortPlace = s => placeName(s).split(",")[0];
+  function genomeName(s) {
+    const f = featured.find(x => x.gid === s[S.gid]);
+    return f ? f.name : s[S.group].replace(/_/g, " ");
+  }
+
+  // ---------- state ----------
+  const TITLES = [
     "Found here. When did they live?",
     "How well each date explains the genome",
     "What dates are common near here",
     "Posterior: median + 90% interval vs true date",
     "Same genome, different place, different date",
   ];
-  const COLORS = {
-    lik: "#E69F00",
-    likText: "#9A6A00",
-    pri: "#9ECAE1",
-    priText: "#3A7DB0",
-    post: "#08519C",
-    pin: "#D62728",
+  const STEP_NAMES = ["Findspot", "Likelihood", "Prior", "Posterior", "Another place"];
+  const PLACES = [
+    { name: "Prague", lat: 50.08, lon: 14.42 }, { name: "Britain", lat: 52.17, lon: 0.11 },
+    { name: "Iberia", lat: 40.0, lon: -4.0 }, { name: "Sicily", lat: 37.54, lon: 12.26 },
+    { name: "Anatolia", lat: 38.5, lon: 33.0 }, { name: "the steppe", lat: 50.0, lon: 45.0 },
+    { name: "Scandinavia", lat: 59.5, lon: 15.0 },
+  ];
+  const state = { i: index.get("I22232.AG") ?? 0, step: 1, alt: null, altResult: null, altToken: 0 };
+
+  function defaultAlt(i) {
+    const s = samples[i];
+    const f = featured.find(x => x.gid === s[S.gid]);
+    if (f) return { ...f.alt };
+    const far = PLACES.map(p => ({ p, d: Math.hypot(p.lat - s[S.lat], (p.lon - s[S.lon]) * Math.cos(s[S.lat] * RAD)) }))
+      .filter(x => x.d > 8).sort((a, b) => a.d - b.d)[0];
+    return { ...(far ? far.p : PLACES[0]) };
+  }
+  const clampLat = v => Math.min(meta.lat[nLat - 1], Math.max(lat0, v));
+  const clampLon = v => Math.min(meta.lon[nLon - 1], Math.max(lon0, v));
+
+  async function computeAlt() {
+    const token = ++state.altToken;
+    const s = samples[state.i], a = state.alt;
+    const F = await loadField(s[S.fold]);
+    if (token !== state.altToken) return;
+    const lik = gridLogLik(F, s.slice(S.pc, S.pc + nPC), a.lat, a.lon);
+    state.altResult = infer(lik, logPrior(a.lat, a.lon, s[S.fold]));
+    render();
+  }
+
+  // ---------- figure layout (deck geometry: 1920-wide slide, map left, three stacked rows right) ----------
+  const WIDE = {
+    W: 1920, H: 800, font: 30, small: 26,
+    map: { x: 38, y: 160, w: 423, h: 401 },
+    x0: 873, x1: 1862, labelX: 838, labelAnchor: "end",
+    rows: { lik: { base: 210, h: 166 }, pri: { base: 416, h: 166 }, post: { base: 696, h: 256, curve: 150, bracket: 480 } },
+    tickY: 738, axisTitleY: 786,
   };
-  const PRAGUE = { name: "Prague", lat: 50.08, lon: 14.42 };
+  const NARROW = {
+    W: 960, H: 1290, font: 30, small: 26,
+    map: { x: 268, y: 8, w: 423, h: 401 },
+    x0: 76, x1: 900, labelX: 40, labelAnchor: "start", labelAbove: true,
+    rows: { lik: { base: 640, h: 150 }, pri: { base: 860, h: 150 }, post: { base: 1150, h: 236, curve: 120, bracket: 990 } },
+    tickY: 1192, axisTitleY: 1240,
+  };
+  const MAP_LON = [-12, 52], MAP_LAT = [30, 70];
+  let L = WIDE;
 
-  const latArr = meta.lat, lonArr = meta.lon, tArr = meta.t;
-  const nLat = latArr.length, nLon = lonArr.length, nT = tArr.length, nPC = meta.n_pcs;
-  const latMin = latArr[0], latMax = latArr[nLat - 1];
-  const lonMin = lonArr[0], lonMax = lonArr[nLon - 1];
-  // Match PPT map framing (-12..50 lon, 28..70 lat, clamped to grid for inversion)
-  const MAP_LON = [-12, 50], MAP_LAT = [28, 70];
-
-  const i16 = new Int16Array(buf);
-  const nField = nLat * nLon * nT * nPC;
-  const nLp = nLat * nLon * nT;
-  const qMean = i16.subarray(0, nField);
-  const qSd = i16.subarray(nField, 2 * nField);
-  const qLp = i16.subarray(2 * nField, 2 * nField + nLp);
-  const [mLo, mSc] = meta.mean_q;
-  const [sLo, sSc] = meta.sd_q;
-  const [pLo, pSc] = meta.lp_q;
-
-  const byGid = new Map(samples.map(s => [s[0], s]));
-  // Default to Punic Motya (I22232.AG), mirroring motya_steps.pptx
-  let current = byGid.get("I22232.AG") || samples[0];
-  let step = 1; // 1..5
-  let altLat = PRAGUE.lat, altLon = PRAGUE.lon, altLabel = PRAGUE.name;
-
-  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
-
-  function haversineKm(la1, lo1, la2, lo2) {
-    const R = 6371, rad = Math.PI / 180;
-    const dLa = (la2 - la1) * rad, dLo = (lo2 - lo1) * rad;
-    const a = Math.sin(dLa/2)**2 + Math.cos(la1*rad)*Math.cos(la2*rad)*Math.sin(dLo/2)**2;
-    return 2 * R * Math.asin(Math.sqrt(Math.min(1, a)));
+  const svg = document.getElementById("fig");
+  const NS = "http://www.w3.org/2000/svg";
+  function el(tag, attrs, text) {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    return e;
   }
+  const xOf = t => L.x0 + (1 - t / 10000) * (L.x1 - L.x0);
+  const mx = lon => L.map.x + (lon - MAP_LON[0]) / (MAP_LON[1] - MAP_LON[0]) * L.map.w;
+  const my = lat => L.map.y + (1 - (lat - MAP_LAT[0]) / (MAP_LAT[1] - MAP_LAT[0])) * L.map.h;
 
-  function shortPlace(s) {
-    if (s[0] === "I22232.AG") return "Motya, Sicily";
-    if (s[0] === "VERT031.SG") return "Verteba Cave";
-    const loc = (s[2] || "").split("(")[0].trim();
-    return (loc && loc.length <= 22) ? loc : (s[3] || s[0]);
-  }
-
-  function normLog(logw) {
-    let mx = -Infinity;
-    for (let i = 0; i < nT; i++) if (logw[i] > mx) mx = logw[i];
-    const p = new Float64Array(nT);
-    let sum = 0;
-    for (let i = 0; i < nT; i++) { p[i] = Math.exp(logw[i] - mx); sum += p[i]; }
-    for (let i = 0; i < nT; i++) p[i] /= sum;
-    return p;
-  }
-
-  function summarize(p) {
-    let cdf = 0, lo = tArr[0], med = tArr[0], hi = tArr[nT - 1];
-    let g5 = false, g50 = false, g95 = false;
-    for (let i = 0; i < nT; i++) {
-      cdf += p[i];
-      if (!g5 && cdf >= 0.05) { lo = tArr[i]; g5 = true; }
-      if (!g50 && cdf >= 0.50) { med = tArr[i]; g50 = true; }
-      if (!g95 && cdf >= 0.95) { hi = tArr[i]; g95 = true; }
+  function pathFor(p, base, height, peak, from = -1, to = 1e9) {
+    let d = "", first = true;
+    for (let g = 0; g < G; g++) {
+      if (GRID[g] < from || GRID[g] > to) continue;
+      const x = xOf(GRID[g]).toFixed(1), y = (base - p[g] / peak * height).toFixed(1);
+      d += (first ? "M" : "L") + x + "," + y;
+      first = false;
     }
-    return { p, med, lo, hi };
+    return d;
+  }
+  function areaFor(p, base, height, peak, from, to) {
+    const line = pathFor(p, base, height, peak, from, to);
+    if (!line) return "";
+    const xa = xOf(Math.max(from ?? 0, 0)), xb = xOf(Math.min(to ?? 10000, 10000));
+    return `M${xa.toFixed(1)},${base}` + line.replace(/^M/, "L") + `L${xb.toFixed(1)},${base}Z`;
+  }
+  const maxOf = arrs => Math.max(1e-12, ...arrs.map(a => Math.max(...a)));
+
+  function rowLabel(g, row, name, formula, color) {
+    const y = L.labelAbove ? row.base - row.h - 46 : row.base - row.h / 2 - 4;
+    g.append(el("text", { x: L.labelX, y, "text-anchor": L.labelAnchor, fill: color, "font-size": L.font, "font-weight": 700 }, name));
+    g.append(el("text", { x: L.labelX + (L.labelAbove ? name.length * 17 + 18 : 0), y: L.labelAbove ? y : y + 34, "text-anchor": L.labelAnchor, fill: color, "font-size": L.small }, formula));
   }
 
-  function invertAt(pcs, lat, lon) {
-    const la = clamp(lat, latMin, latMax);
-    const lo = clamp(lon, lonMin, lonMax);
-    const fi = la - latMin, fj = lo - lonMin;
-    const i0 = Math.min(Math.floor(fi), nLat - 2), j0 = Math.min(Math.floor(fj), nLon - 2);
-    const wi = fi - i0, wj = fj - j0;
-    const w00 = (1 - wi) * (1 - wj), w01 = (1 - wi) * wj, w10 = wi * (1 - wj), w11 = wi * wj;
+  function drawFigure() {
+    const s = samples[state.i], r = findspot(state.i), step = state.step;
+    const alt = step === 5 ? state.altResult : null;
+    svg.setAttribute("viewBox", `0 0 ${L.W} ${L.H}`);
+    svg.replaceChildren();
 
-    const ll = new Float64Array(nT);
-    const lp = new Float64Array(nT);
-    const strideLon = nT * nPC;
-    const strideLat = nLon * strideLon;
-    const lpStrideLat = nLon * nT;
-
-    for (let ti = 0; ti < nT; ti++) {
-      let sumLL = 0;
-      for (let k = 0; k < nPC; k++) {
-        const b00 = i0 * strideLat + j0 * strideLon + ti * nPC + k;
-        const b01 = b00 + strideLon;
-        const b10 = b00 + strideLat;
-        const b11 = b10 + strideLon;
-        const mu = mLo + mSc * (w00*(qMean[b00]+32767) + w01*(qMean[b01]+32767) + w10*(qMean[b10]+32767) + w11*(qMean[b11]+32767));
-        const sd = Math.max(1e-3, sLo + sSc * (w00*(qSd[b00]+32767) + w01*(qSd[b01]+32767) + w10*(qSd[b10]+32767) + w11*(qSd[b11]+32767)));
-        const z = (pcs[k] - mu) / sd;
-        sumLL += -0.5 * z * z - Math.log(sd);
-      }
-      ll[ti] = sumLL;
-      const l00 = i0 * lpStrideLat + j0 * nT + ti;
-      const l01 = l00 + nT;
-      const l10 = l00 + lpStrideLat;
-      const l11 = l10 + nT;
-      lp[ti] = pLo + pSc * (w00*(qLp[l00]+32767) + w01*(qLp[l01]+32767) + w10*(qLp[l10]+32767) + w11*(qLp[l11]+32767));
-    }
-
-    const postLog = new Float64Array(nT);
-    for (let i = 0; i < nT; i++) postLog[i] = ll[i] + lp[i];
-    return {
-      lik: normLog(ll),
-      prior: normLog(lp),
-      post: summarize(normLog(postLog)),
-    };
-  }
-
-  // --- Map canvas ---
-  const canvas = document.getElementById("map");
-  const ctx = canvas.getContext("2d");
-  function lonToX(lo) { return ((lo - MAP_LON[0]) / (MAP_LON[1] - MAP_LON[0])) * canvas.width; }
-  function latToY(la) { return (1 - (la - MAP_LAT[0]) / (MAP_LAT[1] - MAP_LAT[0])) * canvas.height; }
-  function xyToLatLon(clientX, clientY) {
-    const r = canvas.getBoundingClientRect();
-    const cx = (clientX - r.left) * (canvas.width / r.width);
-    const cy = (clientY - r.top) * (canvas.height / r.height);
-    const lo = MAP_LON[0] + (cx / canvas.width) * (MAP_LON[1] - MAP_LON[0]);
-    const la = MAP_LAT[0] + (1 - cy / canvas.height) * (MAP_LAT[1] - MAP_LAT[0]);
-    return [clamp(la, latMin, latMax), clamp(lo, lonMin, lonMax)];
-  }
-
-  function drawMap() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    // Grey site cloud (same 0.82 tone as PPT)
-    ctx.fillStyle = "#d0d0d0";
+    // map: findspots of all dated genomes, the genome's findspot, and (step 5) the moved pin
+    const m = el("g", {});
+    m.append(el("rect", { x: L.map.x, y: L.map.y, width: L.map.w, height: L.map.h, fill: "#fff", stroke: "#9a9a9a", "stroke-width": 2 }));
+    const dots = el("g", { fill: "#cfcfcf" });
     for (const [la, lo] of meta.sites) {
       if (la < MAP_LAT[0] || la > MAP_LAT[1] || lo < MAP_LON[0] || lo > MAP_LON[1]) continue;
-      ctx.beginPath();
-      ctx.arc(lonToX(lo), latToY(la), 1.6, 0, Math.PI * 2);
-      ctx.fill();
+      dots.append(el("circle", { cx: mx(lo).toFixed(1), cy: my(la).toFixed(1), r: 2.4 }));
     }
-
-    const origLat = current[5], origLon = current[6];
-    const ox = lonToX(origLon), oy = latToY(origLat);
-    const isAlt = step === 5;
-    const pinLat = isAlt ? altLat : origLat;
-    const pinLon = isAlt ? altLon : origLon;
-    const px = lonToX(pinLon), py = latToY(pinLat);
-
-    if (isAlt) {
-      // Dashed connector + hollow origin ring (matches slide 5)
-      if (Math.hypot(px - ox, py - oy) > 6) {
-        ctx.strokeStyle = "rgba(110,110,110,0.45)";
-        ctx.setLineDash([4, 3]);
-        ctx.lineWidth = 1.4;
-        ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(px, py); ctx.stroke();
-        ctx.setLineDash([]);
-      }
-      ctx.strokeStyle = "#737373";
-      ctx.lineWidth = 2.2;
-      ctx.beginPath(); ctx.arc(ox, oy, 7, 0, Math.PI * 2); ctx.stroke();
-      ctx.fillStyle = "#737373";
-      ctx.font = "12.5px -apple-system, sans-serif";
-      ctx.fillText(shortPlace(current), Math.min(canvas.width - 95, ox + 10), oy + 14);
+    m.append(dots);
+    const ox = mx(s[S.lon]), oy = my(s[S.lat]);
+    const label = (x, y, t, color, bold) => {
+      const right = x + 24 + t.length * 14 <= L.map.x + L.map.w;
+      m.append(el("text", { x: right ? x + 24 : x - 24, y: y + 9, "text-anchor": right ? "start" : "end",
+        fill: color, "font-size": L.small, "font-weight": bold ? 700 : 400, class: "halo" }, t));
+    };
+    if (step === 5 && state.alt) {
+      const px = mx(state.alt.lon), py = my(state.alt.lat);
+      m.append(el("circle", { cx: ox, cy: oy, r: 14, fill: "none", stroke: "#737373", "stroke-width": 4 }));
+      m.append(el("circle", { cx: px, cy: py, r: 14, fill: "var(--pin)" }));
+      label(ox, oy, shortPlace(s), "#737373", false);
+      label(px, py, state.alt.name, "#111", true);
+    } else {
+      m.append(el("circle", { cx: ox, cy: oy, r: 14, fill: "var(--pin)" }));
+      label(ox, oy, shortPlace(s), "#111", true);
     }
+    const hit = el("rect", { x: L.map.x, y: L.map.y, width: L.map.w, height: L.map.h, fill: "transparent", class: "map-hit" });
+    m.append(hit);
+    svg.append(m);
 
-    // Active red pin with white border
-    ctx.fillStyle = COLORS.pin;
-    ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.arc(px, py, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-
-    const lbl = isAlt ? altLabel : shortPlace(current);
-    ctx.fillStyle = "#111111";
-    ctx.font = "bold 13.5px -apple-system, sans-serif";
-    const lx = Math.max(8, Math.min(canvas.width - 105, px + 11));
-    const ly = Math.max(18, py - 6);
-    ctx.fillText(lbl, lx, ly);
-
-    canvas.classList.toggle("draggable", isAlt);
-    const km = haversineKm(origLat, origLon, altLat, altLon);
-    document.getElementById("mapHint").innerHTML = isAlt
-      ? `<strong>Drag or click anywhere on the map</strong> to move the counterfactual pin (${altLat.toFixed(1)}°N, ${altLon.toFixed(1)}°E · ${Math.round(km).toLocaleString()} km from true site).`
-      : `True findspot: <strong>${shortPlace(current)}</strong> (${origLat.toFixed(2)}°N, ${origLon.toFixed(2)}°E). Step to 5/5 to drag the pin.`;
-  }
-
-  // --- Stacked 3-row SVG (mirrors motya_steps.pptx layout) ---
-  const svg = document.getElementById("curves");
-  function drawCurves(orig, alt) {
-    const W = 740, H = 420;
-    const plotL = 175, plotR = 720, plotW = plotR - plotL;
-    const xOf = bp => plotL + (1 - bp / 10000) * plotW;
-
-    const bands = [
-      { y0: 14, h: 96, show: step >= 2, label1: "likelihood", label2: "p(ancestry | place, date)", color: COLORS.likText },
-      { y0: 126, h: 96, show: step >= 3, label1: "prior", label2: "p(date | place)", color: COLORS.priText },
-      { y0: 238, h: 138, show: step >= 4, label1: "posterior", label2: "p(date | ancestry, place)", color: COLORS.post },
-    ];
-
-    function curvePath(arr, y0, h, maxY) {
-      return arr.map((v, i) => `${i === 0 ? "M" : "L"}${xOf(tArr[i]).toFixed(1)},${(y0 + h - (v / maxY) * h).toFixed(1)}`).join(" ");
+    const R = L.rows, g = el("g", {});
+    // row baselines (light for the top two rows, the date axis under the posterior)
+    for (const row of [R.lik, R.pri]) g.append(el("line", { x1: L.x0, x2: L.x1, y1: row.base, y2: row.base, stroke: "#d3d3d3", "stroke-width": 2 }));
+    g.append(el("line", { x1: L.x0, x2: L.x1, y1: R.post.base, y2: R.post.base, stroke: "#111", "stroke-width": 2 }));
+    for (const t of [10000, 7500, 5000, 2500, 0]) {
+      g.append(el("line", { x1: xOf(t), x2: xOf(t), y1: R.post.base, y2: R.post.base + 10, stroke: "#111", "stroke-width": 2 }));
+      g.append(el("text", { x: xOf(t), y: L.tickY, "text-anchor": "middle", "font-size": L.font }, fmt(t)));
     }
-    function fillPath(arr, y0, h, maxY, loBP = -1, hiBP = 10001) {
-      const pts = [];
-      for (let i = 0; i < nT; i++) {
-        if (tArr[i] >= loBP && tArr[i] <= hiBP) {
-          pts.push([xOf(tArr[i]), y0 + h - (arr[i] / maxY) * h]);
-        }
-      }
-      if (!pts.length) return "";
-      return `M${pts[0][0].toFixed(1)},${(y0 + h).toFixed(1)} `
-        + pts.map(([x, y]) => `L${x.toFixed(1)},${y.toFixed(1)}`).join(" ")
-        + ` L${pts[pts.length - 1][0].toFixed(1)},${(y0 + h).toFixed(1)} Z`;
-    }
+    g.append(el("text", { x: (L.x0 + L.x1) / 2, y: L.axisTitleY, "text-anchor": "middle", "font-size": L.small, fill: "#333" }, "date (BP = years before present)"));
 
-    let out = "";
-
-    // Row baselines & labels
-    bands.forEach((b, idx) => {
-      const baseCol = idx < 2 ? "#dcdcdc" : "#333333";
-      out += `<line x1="${plotL}" y1="${b.y0 + b.h}" x2="${plotR}" y2="${b.y0 + b.h}" stroke="${baseCol}" stroke-width="${idx < 2 ? 1.2 : 1.5}" />`;
-      if (b.show) {
-        const cy = b.y0 + b.h / 2;
-        out += `<text x="${plotL - 12}" y="${cy - 4}" text-anchor="end" font-size="13.5" font-weight="600" fill="${b.color}">${b.label1}</text>`;
-        out += `<text x="${plotL - 12}" y="${cy + 13}" text-anchor="end" font-size="11.5" fill="${b.color}">${b.label2}</text>`;
-      }
-    });
-
-    // Row 1: Likelihood (amber)
+    // likelihood
     if (step >= 2) {
-      const b = bands[0];
-      const maxL = Math.max(...orig.lik, step === 5 ? Math.max(...alt.lik) : 0, 1e-6) * 1.12;
-      out += `<path d="${fillPath(orig.lik, b.y0, b.h, maxL)}" fill="rgba(230,159,0,0.22)" />`;
-      out += `<path d="${curvePath(orig.lik, b.y0, b.h, maxL)}" fill="none" stroke="${COLORS.lik}" stroke-width="2.6" />`;
-      if (step === 5) {
-        out += `<path d="${curvePath(alt.lik, b.y0, b.h, maxL)}" fill="none" stroke="${COLORS.lik}" stroke-width="2.2" stroke-dasharray="6,4" />`;
-      }
+      rowLabel(g, R.lik, "likelihood", "p(ancestry | place, date)", "var(--lik-ink)");
+      const peak = maxOf(alt ? [r.lik, alt.lik] : [r.lik]) * 1.0;
+      g.append(el("path", { d: areaFor(r.lik, R.lik.base, R.lik.h, peak, 0, 10000), fill: "var(--lik)", "fill-opacity": 0.25 }));
+      g.append(el("path", { d: pathFor(r.lik, R.lik.base, R.lik.h, peak), fill: "none", stroke: "var(--lik)", "stroke-width": 5, "stroke-linejoin": "round" }));
+      if (alt) g.append(el("path", { d: pathFor(alt.lik, R.lik.base, R.lik.h, peak), fill: "none", stroke: "var(--lik-ink)", "stroke-width": 4, "stroke-dasharray": "14 10" }));
     }
-
-    // Row 2: Prior (light blue)
+    // prior
     if (step >= 3) {
-      const b = bands[1];
-      const maxP = Math.max(...orig.prior, step === 5 ? Math.max(...alt.prior) : 0, 1e-6) * 1.12;
-      out += `<path d="${fillPath(orig.prior, b.y0, b.h, maxP)}" fill="rgba(158,202,225,0.35)" />`;
-      out += `<path d="${curvePath(orig.prior, b.y0, b.h, maxP)}" fill="none" stroke="${COLORS.pri}" stroke-width="2.6" />`;
-      if (step === 5) {
-        out += `<path d="${curvePath(alt.prior, b.y0, b.h, maxP)}" fill="none" stroke="${COLORS.priText}" stroke-width="2.0" stroke-dasharray="6,4" />`;
-      }
+      rowLabel(g, R.pri, "prior", "p(date | place)", "var(--pri-ink)");
+      const peak = maxOf(alt ? [r.prior, alt.prior] : [r.prior]);
+      g.append(el("path", { d: areaFor(r.prior, R.pri.base, R.pri.h, peak, 0, 10000), fill: "var(--pri)", "fill-opacity": 0.35 }));
+      g.append(el("path", { d: pathFor(r.prior, R.pri.base, R.pri.h, peak), fill: "none", stroke: "var(--pri)", "stroke-width": 5, "stroke-linejoin": "round" }));
+      if (alt) g.append(el("path", { d: pathFor(alt.prior, R.pri.base, R.pri.h, peak), fill: "none", stroke: "var(--pri-ink)", "stroke-width": 4, "stroke-dasharray": "14 10" }));
     }
-
-    // Row 3: Posterior (deep blue) + 90% interval + median + true date (+ counterfactual dashed overlay at step 5)
+    // posterior: shaded 90% interval, median marker, true radiocarbon date
     if (step >= 4) {
-      const b = bands[2];
-      const maxPost = Math.max(...orig.post.p, ...alt.post.p, 1e-6) * 1.42;
-      out += `<path d="${fillPath(orig.post.p, b.y0, b.h, maxPost, orig.post.lo, orig.post.hi)}" fill="rgba(8,81,156,0.18)" />`;
-      out += `<path d="${curvePath(orig.post.p, b.y0, b.h, maxPost)}" fill="none" stroke="${COLORS.post}" stroke-width="3.0" />`;
-
-      // True 14C date line
-      const trueBP = current[7];
-      const tx = xOf(trueBP);
-      out += `<line x1="${tx.toFixed(1)}" y1="${b.y0}" x2="${tx.toFixed(1)}" y2="${b.y0 + b.h}" stroke="#111" stroke-width="2.0" />`;
-      const tAnchor = tx > plotR - 95 ? "end" : "start";
-      const tDx = tAnchor === "end" ? -6 : 6;
-      out += `<text x="${(tx + tDx).toFixed(1)}" y="${b.y0 + 54}" text-anchor="${tAnchor}" font-size="12" font-weight="600" fill="#111">true date</text>`;
-      out += `<text x="${(tx + tDx).toFixed(1)}" y="${b.y0 + 69}" text-anchor="${tAnchor}" font-size="12" fill="#111">${Math.round(trueBP).toLocaleString()}</text>`;
-
-      // Median triangle + label
-      const mx = xOf(orig.post.med);
-      const my = b.y0 + b.h;
-      out += `<polygon points="${mx},${my - 11} ${mx - 6},${my} ${mx + 6},${my}" fill="${COLORS.post}" stroke="#fff" stroke-width="1.2" />`;
-      out += `<text x="${mx.toFixed(1)}" y="${my - 28}" text-anchor="middle" font-size="11.5" font-weight="600" fill="${COLORS.post}">median</text>`;
-      out += `<text x="${mx.toFixed(1)}" y="${my - 14}" text-anchor="middle" font-size="11.5" fill="${COLORS.post}">${Math.round(orig.post.med).toLocaleString()}</text>`;
-
-      // 90% interval bracket arrow
-      const xLo = xOf(orig.post.hi); // older BP is further left
-      const xHi = xOf(orig.post.lo);
-      const ay = b.y0 + 22;
-      if (xHi - xLo > 8) {
-        out += `<line x1="${xLo.toFixed(1)}" y1="${ay}" x2="${xHi.toFixed(1)}" y2="${ay}" stroke="${COLORS.post}" stroke-width="1.8" />`;
-        out += `<polygon points="${xLo},${ay} ${xLo + 6},${ay - 3.5} ${xLo + 6},${ay + 3.5}" fill="${COLORS.post}" />`;
-        out += `<polygon points="${xHi},${ay} ${xHi - 6},${ay - 3.5} ${xHi - 6},${ay + 3.5}" fill="${COLORS.post}" />`;
-        out += `<text x="${((xLo + xHi) / 2).toFixed(1)}" y="${ay - 6}" text-anchor="middle" font-size="11.5" fill="${COLORS.post}">90% interval</text>`;
+      const P = R.post;
+      rowLabel(g, { base: P.base, h: P.h - 40 }, "posterior", "p(date | ancestry, place)", "var(--post)");
+      const peak = maxOf(alt ? [r.post, alt.post] : [r.post]);
+      g.append(el("path", { d: areaFor(r.post, P.base, P.curve, peak, r.lo, r.hi), fill: "var(--post)", "fill-opacity": 0.18 }));
+      g.append(el("path", { d: pathFor(r.post, P.base, P.curve, peak), fill: "none", stroke: "var(--post)", "stroke-width": 6, "stroke-linejoin": "round" }));
+      if (alt) {
+        g.append(el("path", { d: pathFor(alt.post, P.base, P.curve, peak), fill: "none", stroke: "var(--post)", "stroke-width": 5, "stroke-dasharray": "16 11" }));
+        let top = 0;
+        for (let k = 1; k < G; k++) if (alt.post[k] > alt.post[top]) top = k;
+        const ax = Math.min(L.x1 - 90, Math.max(L.x0 + 90, xOf(GRID[top])));
+        const ay = Math.max(P.bracket + 50, P.base - alt.post[top] / peak * P.curve - 46);
+        g.append(el("text", { x: ax, y: ay, "text-anchor": "middle", fill: "var(--post)", "font-size": L.small, class: "halo" }, "if found"));
+        g.append(el("text", { x: ax, y: ay + 30, "text-anchor": "middle", fill: "var(--post)", "font-size": L.small, class: "halo" }, `in ${state.alt.name}`));
       }
-
-      // Step 5: counterfactual dashed curve + label
-      if (step === 5) {
-        out += `<path d="${curvePath(alt.post.p, b.y0, b.h, maxPost)}" fill="none" stroke="${COLORS.post}" stroke-width="3.0" stroke-dasharray="7,4" />`;
-        let peakI = 0;
-        for (let i = 1; i < nT; i++) if (alt.post.p[i] > alt.post.p[peakI]) peakI = i;
-        const ax = clamp(xOf(tArr[peakI]), plotL + 60, plotR - 70);
-        const aTop = b.y0 + b.h - (alt.post.p[peakI] / maxPost) * b.h;
-        out += `<text x="${ax.toFixed(1)}" y="${Math.max(b.y0 + 36, aTop - 8).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="600" fill="${COLORS.post}">if found at ${altLabel} (${Math.round(alt.post.med).toLocaleString()} BP)</text>`;
-      }
+      // 90% interval bracket (older end on the left)
+      const xa = xOf(r.hi), xb = xOf(r.lo), by = P.bracket;
+      g.append(el("line", { x1: xa + 4, x2: xb - 4, y1: by, y2: by, stroke: "var(--post)", "stroke-width": 3 }));
+      g.append(el("path", { d: `M${xa + 16},${by - 10}L${xa + 2},${by}L${xa + 16},${by + 10}M${xb - 16},${by - 10}L${xb - 2},${by}L${xb - 16},${by + 10}`, fill: "none", stroke: "var(--post)", "stroke-width": 3 }));
+      const wideEnough = xb - xa > 190;   // otherwise put the label beside the bracket, away from the true-date line
+      g.append(el("text", { x: wideEnough ? (xa + xb) / 2 : xa - 12, y: wideEnough ? by - 16 : by + 9,
+        "text-anchor": wideEnough ? "middle" : "end", fill: "var(--post)", "font-size": L.small, class: "halo" }, "90% interval"));
+      // true date
+      const tx = xOf(s[S.date]);
+      g.append(el("line", { x1: tx, x2: tx, y1: by - 44, y2: P.base, stroke: "#111", "stroke-width": 4 }));
+      const right = tx < L.x1 - 150;
+      g.append(el("text", { x: tx + (right ? 12 : -12), y: by - 50 + 4, "text-anchor": right ? "start" : "end", "font-size": L.small, class: "halo" }, "true date"));
+      g.append(el("text", { x: tx + (right ? 12 : -12), y: by - 50 + 34, "text-anchor": right ? "start" : "end", "font-size": L.small, "font-weight": 700, class: "halo" }, fmt(s[S.date])));
+      // median
+      const mdx = xOf(r.med);
+      g.append(el("path", { d: `M${mdx},${P.base - 26}L${mdx - 15},${P.base}L${mdx + 15},${P.base}Z`, fill: "var(--post)", stroke: "#fff", "stroke-width": 3 }));
+      const mRight = Math.abs(mdx - tx) < 140 ? mdx < tx : mdx < (L.x0 + L.x1) / 2;
+      g.append(el("text", { x: mdx + (mRight ? -22 : 22), y: P.base - 40, "text-anchor": mRight ? "end" : "start", fill: "var(--post)", "font-size": L.small, class: "halo" }, "median"));
+      g.append(el("text", { x: mdx + (mRight ? -22 : 22), y: P.base - 10, "text-anchor": mRight ? "end" : "start", fill: "var(--post)", "font-size": L.small, "font-weight": 700, class: "halo" }, fmt(r.med)));
     }
-
-    // Bottom date axis ticks
-    const axisY = bands[2].y0 + bands[2].h;
-    for (const bp of [10000, 7500, 5000, 2500, 0]) {
-      const x = xOf(bp);
-      out += `<line x1="${x.toFixed(1)}" y1="${axisY}" x2="${x.toFixed(1)}" y2="${axisY + 5}" stroke="#333" stroke-width="1.3" />`;
-      out += `<text x="${x.toFixed(1)}" y="${axisY + 20}" text-anchor="middle" font-size="12.5" fill="#222">${bp.toLocaleString()}</text>`;
-    }
-    out += `<text x="${(plotL + plotR) / 2}" y="${H - 4}" text-anchor="middle" font-size="13" fill="#444">date (BP = years before present)</text>`;
-
-    svg.innerHTML = out;
+    svg.append(g);
+    bindMap(hit);
   }
 
-  function render() {
-    document.getElementById("slideTitle").textContent = SLIDE_TITLES[step - 1];
-    document.getElementById("stepBadge").textContent = `${step}/5`;
-    document.getElementById("prevBtn").disabled = step <= 1;
-    document.getElementById("nextBtn").disabled = step >= 5;
-    document.querySelectorAll(".dot").forEach((d, idx) => d.classList.toggle("active", idx + 1 === step));
+  // ---------- captions (from the talk's speaker notes, filled in for the chosen genome) ----------
+  function caption() {
+    const s = samples[state.i], r = findspot(state.i), here = shortPlace(s);
+    const isMotya = s[S.gid] === "I22232.AG";
+    switch (state.step) {
+      case 1:
+        return isMotya
+          ? "Here's one real genome from Punic Motya in Sicily. We know where it was found; BP means years before present."
+          : `Here's one real genome, ${esc(genomeName(s))} (${esc(s[S.gid])}), found at ${esc(placeName(s))}. We know where it was found; BP means years before present.`;
+      case 2:
+        return `The likelihood: at each candidate date, how well does the field's expected ancestry at ${esc(here)} explain this genome?`;
+      case 3:
+        return "The prior: which dates are common among dated genomes near here.";
+      case 4: {
+        const pk = peaks(r.post), inside = s[S.date] >= r.lo && s[S.date] <= r.hi;
+        const shape = pk.length > 1 ? `It has ${pk.length === 2 ? "two" : pk.length} peaks. ` : "";
+        return `Multiply and normalise to get the posterior. ${shape}The median is ${fmt(r.med)} BP and the 90% interval runs from ${fmt(r.hi)} to ${fmt(r.lo)} BP. ` +
+          `The radiocarbon date, ${fmt(s[S.date])} BP, is ${inside ? "inside" : "<strong>outside</strong>"} the interval` +
+          `${inside ? "" : `, off by ${fmt(Math.abs(r.med - s[S.date]))} years from the median`}.`;
+      }
+      case 5: {
+        const a = state.altResult;
+        if (!a) return "Reading the field at the new place…";
+        const moved = Math.abs(a.med - r.med) >= 250;
+        return `Same genome, but pretend it was found in ${esc(state.alt.name)}: the median ${moved ? "moves" : "barely moves"} from ${fmt(r.med)} to ${fmt(a.med)} BP` +
+          ` (90% interval ${fmt(a.hi)}–${fmt(a.lo)}). Place changes the answer, which is the whole point of conditioning on it.` +
+          ` <span class="aside">Click or drag on the map to try anywhere else.</span>`;
+      }
+    }
+  }
 
-    const pcs = current.slice(8, 13);
-    const orig = invertAt(pcs, current[5], current[6]);
-    const alt = invertAt(pcs, altLat, altLon);
-    drawMap();
-    drawCurves(orig, alt);
-
-    const shift = Math.round(alt.post.med - orig.post.med);
-    document.getElementById("readout").innerHTML = step === 5
-      ? `At ${shortPlace(current)}: <strong>${Math.round(orig.post.med).toLocaleString()} BP</strong> → At ${altLabel}: <strong>${Math.round(alt.post.med).toLocaleString()} BP</strong> (${shift >= 0 ? "+" : ""}${shift.toLocaleString()} y)`
-      : `<strong>${current[0]}</strong> · ${shortPlace(current)} · true ¹⁴C: <strong>${Math.round(current[7]).toLocaleString()} BP</strong>`;
-    document.getElementById("sampleBanner").innerHTML =
-      `<strong>${current[0]}</strong> · ${current[1]} (${current[3]}, ${Math.round(current[7]).toLocaleString()} BP)`;
+  // ---------- step controls ----------
+  const stepsEl = document.getElementById("steps");
+  STEP_NAMES.forEach((name, k) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = `${k + 1} ${name}`;
+    b.addEventListener("click", () => setStep(k + 1));
+    stepsEl.append(b);
+  });
+  document.getElementById("prev").addEventListener("click", () => setStep(state.step - 1));
+  document.getElementById("next").addEventListener("click", () => setStep(state.step + 1));
+  document.addEventListener("keydown", e => {
+    if (e.target.closest("input, textarea") || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === "ArrowRight") setStep(state.step + 1);
+    if (e.key === "ArrowLeft") setStep(state.step - 1);
+  });
+  const placeLinks = document.getElementById("placeLinks");
+  function drawPlaceLinks() {
+    const s = samples[state.i];
+    placeLinks.replaceChildren();
+    const opts = [...PLACES, { name: shortPlace(s), lat: s[S.lat], lon: s[S.lon], home: true }];
+    opts.forEach((p, k) => {
+      if (k) placeLinks.append(" · ");
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = p.home ? `back to ${p.name}` : p.name;
+      b.addEventListener("click", () => moveTo({ name: p.name, lat: clampLat(p.lat), lon: clampLon(p.lon) }));
+      placeLinks.append(b);
+    });
   }
 
   function setStep(n) {
-    step = clamp(n, 1, 5);
+    const next = Math.min(5, Math.max(1, n));
+    if (next === state.step) return;
+    state.step = next;
+    if (next === 5 && !state.altResult) computeAlt();
+    render();
+  }
+  function moveTo(a) {
+    state.alt = a;
+    state.altResult = null;
+    state.step = 5;
+    computeAlt();
     render();
   }
 
-  function selectSample(s, jumpToStep = null) {
-    current = s;
-    if (s[0] === "I22232.AG") {
-      altLat = PRAGUE.lat; altLon = PRAGUE.lon; altLabel = PRAGUE.name;
-    } else if (s[0] === "VERT031.SG") {
-      altLat = 37.54; altLon = 12.26; altLabel = "Sicily";
-    } else {
-      altLat = PRAGUE.lat; altLon = PRAGUE.lon; altLabel = PRAGUE.name;
-    }
-    if (jumpToStep !== null) step = jumpToStep;
-    document.querySelectorAll("#featuredChips button").forEach(b => b.classList.toggle("active", b.dataset.gid === s[0]));
-    render();
+  // ---------- map interaction ----------
+  let dragging = false, pending = null;
+  function pointerToLatLon(e) {
+    const pt = svg.createSVGPoint();
+    pt.x = e.clientX; pt.y = e.clientY;
+    const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+    const lon = MAP_LON[0] + (p.x - L.map.x) / L.map.w * (MAP_LON[1] - MAP_LON[0]);
+    const lat = MAP_LAT[0] + (1 - (p.y - L.map.y) / L.map.h) * (MAP_LAT[1] - MAP_LAT[0]);
+    return { lat: clampLat(lat), lon: clampLon(lon) };
   }
-
-  // Step dots & nav buttons
-  const dotsEl = document.getElementById("stepDots");
-  for (let i = 1; i <= 5; i++) {
-    const b = document.createElement("button");
-    b.className = "dot";
-    b.textContent = String(i);
-    b.title = SLIDE_TITLES[i - 1];
-    b.onclick = () => setStep(i);
-    dotsEl.appendChild(b);
+  function nameFor(lat, lon) {
+    return `${Math.abs(lat).toFixed(1)}° ${lat >= 0 ? "N" : "S"}, ${Math.abs(lon).toFixed(1)}° ${lon >= 0 ? "E" : "W"}`;
   }
-  document.getElementById("prevBtn").onclick = () => setStep(step - 1);
-  document.getElementById("nextBtn").onclick = () => setStep(step + 1);
-  window.addEventListener("keydown", e => {
-    if (document.activeElement && document.activeElement.tagName === "INPUT") return;
-    if (e.key === "ArrowRight") setStep(step + 1);
-    if (e.key === "ArrowLeft") setStep(step - 1);
-  });
-
-  // Featured genome chips
-  const featEl = document.getElementById("featuredChips");
-  for (const f of meta.featured) {
-    const b = document.createElement("button");
-    b.className = "chip";
-    b.dataset.gid = f.gid;
-    b.textContent = f.label;
-    b.onclick = () => selectSample(byGid.get(f.gid), Math.max(step, 4));
-    featEl.appendChild(b);
+  function onPointer(e) {
+    const { lat, lon } = pointerToLatLon(e);
+    pending = { name: nameFor(lat, lon), lat, lon };
+    requestAnimationFrame(() => { if (pending) { moveTo(pending); pending = null; } });
   }
+  function bindMap(hit) {
+    hit.addEventListener("pointerdown", e => { dragging = true; svg.setPointerCapture(e.pointerId); onPointer(e); });
+  }
+  svg.addEventListener("pointermove", e => { if (dragging) onPointer(e); });
+  svg.addEventListener("pointerup", () => { dragging = false; });
+  svg.addEventListener("pointercancel", () => { dragging = false; });
 
-  // Search box
-  const searchEl = document.getElementById("search");
-  const listEl = document.getElementById("resultsList");
-  searchEl.addEventListener("input", () => {
-    const q = searchEl.value.trim().toLowerCase();
-    if (!q) { listEl.style.display = "none"; return; }
-    const hits = [];
-    for (const s of samples) {
-      if (s[0].toLowerCase().includes(q) || s[1].toLowerCase().includes(q) || s[2].toLowerCase().includes(q) || s[3].toLowerCase().includes(q)) {
-        hits.push(s);
-        if (hits.length >= 25) break;
+  // ---------- genome table ----------
+  const rowsEl = document.getElementById("rows"), emptyEl = document.getElementById("empty"), qEl = document.getElementById("q");
+  function rowHTML(i) {
+    const s = samples[i], r = findspot(i), inside = s[S.date] >= r.lo && s[S.date] <= r.hi;
+    return `<tr data-i="${i}" tabindex="0" aria-selected="${i === state.i}">` +
+      `<td>${esc(genomeName(s))}<div class="sub">${esc(s[S.gid])}</div></td>` +
+      `<td class="hide-narrow">${esc(placeName(s))}</td>` +
+      `<td class="num">${fmt(s[S.date])}</td>` +
+      `<td class="num${inside ? "" : " miss"}">${fmt(r.med)} <span class="sub">(${fmt(r.hi)}–${fmt(r.lo)})</span></td></tr>`;
+  }
+  function drawTable() {
+    const q = qEl.value.trim().toLowerCase();
+    let list;
+    if (!q) list = featured.map(f => index.get(f.gid));
+    else {
+      list = [];
+      for (let i = 0; i < samples.length && list.length < 12; i++) {
+        const s = samples[i];
+        if ([s[S.gid], s[S.group], s[S.loc], s[S.country]].some(v => String(v).toLowerCase().includes(q))) list.push(i);
       }
     }
-    listEl.innerHTML = hits.map(s =>
-      `<div data-gid="${s[0]}"><strong>${s[0]}</strong> · ${s[1]} — ${s[2]} (${s[3]}, ${Math.round(s[7]).toLocaleString()} BP)</div>`
-    ).join("") || `<div>No matches for "${q}"</div>`;
-    listEl.style.display = "block";
-    listEl.querySelectorAll("[data-gid]").forEach(el => {
-      el.onclick = () => {
-        selectSample(byGid.get(el.dataset.gid), 5);
-        listEl.style.display = "none";
-        searchEl.value = "";
-      };
-    });
-  });
-  document.addEventListener("click", e => { if (!e.target.closest(".dropdown")) listEl.style.display = "none"; });
-
-  // Place chips + reset
-  document.querySelectorAll("[data-place]").forEach(btn => {
-    btn.onclick = () => {
-      const [name, la, lo] = btn.dataset.place.split(",");
-      altLabel = name; altLat = Number(la); altLon = Number(lo);
-      setStep(5);
-    };
-  });
-  document.getElementById("resetPlaceBtn").onclick = () => {
-    altLabel = shortPlace(current);
-    altLat = clamp(current[5], latMin, latMax);
-    altLon = clamp(current[6], lonMin, lonMax);
-    setStep(5);
-  };
-
-  // Dragging pin on map (automatically enters step 5 if clicked/dragged)
-  let dragging = false;
-  function movePin(e) {
-    const pt = e.touches ? e.touches[0] : e;
-    [altLat, altLon] = xyToLatLon(pt.clientX, pt.clientY);
-    altLabel = `${altLat.toFixed(1)}°N, ${altLon.toFixed(1)}°E`;
-    if (step !== 5) step = 5;
-    render();
+    rowsEl.innerHTML = list.map(rowHTML).join("");
+    emptyEl.hidden = list.length > 0;
+    emptyEl.textContent = list.length ? "" : `No genome matches “${qEl.value.trim()}”.`;
   }
-  canvas.addEventListener("mousedown", e => { dragging = true; movePin(e); });
-  window.addEventListener("mousemove", e => { if (dragging) movePin(e); });
-  window.addEventListener("mouseup", () => { dragging = false; });
-  canvas.addEventListener("touchstart", e => { dragging = true; movePin(e); e.preventDefault(); }, { passive: false });
-  canvas.addEventListener("touchmove", e => { if (dragging) { movePin(e); e.preventDefault(); } }, { passive: false });
-  window.addEventListener("touchend", () => { dragging = false; });
+  function choose(i) {
+    state.i = i;
+    state.alt = defaultAlt(i);
+    state.altResult = null;
+    if (state.step < 4) state.step = 4;
+    if (state.step === 5) computeAlt();
+    drawPlaceLinks();
+    render();
+    document.querySelector(".slide-head").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  rowsEl.addEventListener("click", e => { const tr = e.target.closest("tr[data-i]"); if (tr) choose(+tr.dataset.i); });
+  rowsEl.addEventListener("keydown", e => { const tr = e.target.closest("tr[data-i]"); if (tr && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); choose(+tr.dataset.i); } });
+  qEl.addEventListener("input", drawTable);
 
-  selectSample(current, 1);
-})();
+  // ---------- render ----------
+  function render() {
+    document.getElementById("title").textContent = TITLES[state.step - 1];
+    document.getElementById("count").textContent = `${state.step}/5`;
+    document.getElementById("caption").innerHTML = caption();
+    document.getElementById("places").hidden = state.step !== 5;
+    document.getElementById("prev").disabled = state.step === 1;
+    document.getElementById("next").disabled = state.step === 5;
+    [...stepsEl.children].forEach((b, k) => b.setAttribute("aria-current", k + 1 === state.step ? "step" : "false"));
+    drawFigure();
+    const h = new URLSearchParams({ step: state.step, genome: samples[state.i][S.gid] });
+    if (state.step === 5 && state.alt) h.set("at", `${state.alt.lat.toFixed(2)},${state.alt.lon.toFixed(2)}`);
+    history.replaceState(null, "", "#" + h.toString());
+    rowsEl.querySelectorAll("tr[data-i]").forEach(tr => tr.setAttribute("aria-selected", +tr.dataset.i === state.i));
+  }
+  const mq = window.matchMedia("(max-width: 700px)");
+  const pickLayout = () => { L = mq.matches ? NARROW : WIDE; };
+  mq.addEventListener("change", () => { pickLayout(); render(); });
+
+  pickLayout();
+  // links like #step=5&genome=I22232.AG&at=50.08,14.42 open a given view
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (index.has(h.get("genome"))) state.i = index.get(h.get("genome"));
+  state.alt = defaultAlt(state.i);
+  if (/^\d$/.test(h.get("step") || "")) state.step = Math.min(5, Math.max(1, +h.get("step")));
+  const at = (h.get("at") || "").split(",").map(Number);
+  if (at.length === 2 && at.every(Number.isFinite)) {
+    const named = PLACES.find(p => Math.abs(p.lat - at[0]) < 0.01 && Math.abs(p.lon - at[1]) < 0.01);
+    state.alt = { name: named ? named.name : nameFor(clampLat(at[0]), clampLon(at[1])), lat: clampLat(at[0]), lon: clampLon(at[1]) };
+    if (state.alt.lat === 50.08 && state.alt.lon === 14.42) state.alt.name = "Prague";
+  }
+  if (state.step === 5) computeAlt();
+  document.getElementById("loading").remove();
+  drawPlaceLinks();
+  drawTable();
+  render();
+  loadField(samples[state.i][S.fold]);   // warm the cache for step 5
+})().catch(err => {
+  const el = document.getElementById("loading");
+  if (el) el.textContent = "The data files could not be loaded. If you opened this file directly, serve the docs folder over HTTP instead.";
+  console.error(err);
+});
 </script>
 </body>
 </html>

@@ -4,6 +4,13 @@
 
 Dating ancient genomes by inverting a spatiotemporal Gaussian-process ancestry field.
 
+## Data
+
+The project's data are in this Google Drive folder:
+https://drive.google.com/drive/folders/1qWtn3KS_ShltDMfTTJcWoBSoNqN0T1sH?usp=sharing
+
+See `data/README.md` for what is tracked here and where each file goes.
+
 ## Quick start (`uv`)
 
 ```sh

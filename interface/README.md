@@ -2,12 +2,10 @@
 
 Split into two modes:
 
-1. **Static GitHub Pages explorer (`docs/index.html`)** — runs entirely in the browser with no Python server.
-   - Mirrors the 5-step Motya walkthrough (`1/5` findspot → `2/5` likelihood → `3/5` spatial prior → `4/5` posterior with median & 90% interval → `5/5` counterfactual place shift), then lets you drag the pin anywhere across Europe or search all 4,238 directly dated genomes.
-   - Rebuild static data from the pipeline's exported field grid:
-     ```sh
-     uv run gpbayes interface
-     ```
+1. **Static GitHub Pages explorer (`docs/index.html`)**: runs entirely in the browser.
+   - Follows the five-slide Motya walkthrough (findspot, likelihood, prior, posterior, another place), then any of the 4,238 radiocarbon-dated genomes.
+   - Held out like the report: each genome is read through a GP field and spatial prior fit without its site fold. At the true findspot the page uses the exact held-out likelihood, so its medians and intervals match `results/oof_predictions.parquet`; a moved pin reads the same fold's field from a 1° x 250-year grid.
+   - Rebuild: `uv run gpbayes interface` (runs `export_fields.py` if the fold fields are missing, then `build.py`). Check against the report with `uv run python interface/verify_explorer.py`.
    - Enable GitHub Pages on `main` → `/docs` to publish at `tyrekosi.github.io/ml4fg`.
 
 2. **Local consumer-DNA server (`interface/serve.py`)** — runs strictly on `127.0.0.1` so personal 23andMe / AncestryDNA / MyHeritage exports never leave your machine and can be projected against `data/processed/pca_basis.npz`.
@@ -16,4 +14,4 @@ Split into two modes:
    ```
    Optionally copy `local.example.json` to `local.json` (git-ignored) to prefill a local genotype path.
 
-> **Evaluation note:** Both modes use a GP field fit on all 4,238 directly dated individuals with nothing held out. They are for exploration and illustration, not evaluation — held-out cross-validation results are in `results/table_cv.csv` and `results/validation/`.
+> **Evaluation note:** the static explorer is held out (see above). The local server still uses a field fit on all 4,238 genomes, so treat it as illustration.
