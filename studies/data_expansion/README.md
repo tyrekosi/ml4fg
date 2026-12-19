@@ -34,8 +34,24 @@ baseline here is 4,275, vs 4,238 in the report, as the report's run also checked
   threshold barely touches these: they are short of genomes in AADR, not short of coverage. Filling them needs
   new publications, or the context-dated genomes (studies/context_dates).
 
-## Getting the 1240K genotypes
+## The 1240K and 2M panels (downloaded, v66.p1)
 
-Not downloaded. The v66.p1 1240K `.geno/.snp/.ind` files (several GB) are on the Reich Lab Dataverse
-(https://dataverse.harvard.edu/dataverse/reich_lab), next to the HO release this repository uses. The
-`.anno` is already in `data/aadr/`. Check the Dataverse for a release newer than v66 first.
+Both are now in `data/aadr/`, checksum-verified against the release's `md5sum` file. What they actually change:
+
+| Panel | Individuals | Autosomal SNPs | Ancient | Present-day |
+| --- | ---: | ---: | ---: | ---: |
+| HO compatibility (the report's) | 27,594 | 276,725 | 19,120 | 8,474 |
+| 1240K | 23,089 | 1,150,639 | 19,134 | 3,970 |
+| 2M | 23,104 | 1,878,396 | 19,134 | 3,970 |
+
+- **Not more samples: more positions.** The bigger panels carry the same ancient people (15 more, and the same
+  9,148 directly dated), at 4.2x and 6.8x the positions. HO positions are a subset of 1240K, so anything can be
+  re-run on either and compared.
+- **The PCA basis cannot move.** Only 249 of the report's 2,014 present-day West Eurasians are in 1240K: those
+  genomes were typed on the Human Origins *array*, which measures HO positions and nothing else, so no download
+  fixes this. The 1240K panel does hold 683 shotgun-sequenced present-day West Eurasians across 51 populations,
+  which is a different basis, not the same one at higher resolution (see studies/panel_1240k).
+- **2M adds little over 1240K** where it matters here: for a consumer genome it raises usable SNPs from 317,866
+  to 355,855 (+12%), despite 63% more positions, because the extra sites are not on consumer arrays.
+- **Where the gain is real: f-statistics.** qpAdm on 1240K gets 4.2x the SNPs with no basis involved; for a
+  consumer genome that is 317,866 usable SNPs instead of 50,475 (see studies/qpadm, `levant_1240k`).
