@@ -597,7 +597,7 @@
       case 4: {
         const pk = peaks(r.post), inside = s[S.date] >= r.lo && s[S.date] <= r.hi;
         if (isExtra(s)) return `Multiply and normalise to get the posterior. The median is ${fmt(r.med)} BP and the 90% interval runs from ${fmt(r.hi)} to ${fmt(r.lo)} BP. ` +
-          "There is no radiocarbon date to compare: this genome is from someone alive today.";
+          esc(featuredOf(s)?.no_date_note || "There is no radiocarbon date to compare: this genome is from someone alive today.");
         const shape = pk.length > 1 ? `It has ${pk.length === 2 ? "two" : pk.length} peaks. ` : "";
         return `Multiply and normalise to get the posterior. ${shape}The median is ${fmt(r.med)} BP and the 90% interval runs from ${fmt(r.hi)} to ${fmt(r.lo)} BP. ` +
           `The radiocarbon date, ${fmt(s[S.date])} BP, is ${inside ? "inside" : "<strong>outside</strong>"} the interval` +

@@ -141,7 +141,8 @@ def main() -> None:
             {"gid": g, "name": name, "place": place, "alt": {"name": a[0], "lat": a[1], "lon": a[2]}}
             for g, name, place, a in FEATURED if g in set(dr.gid)
         ] + [
-            {"gid": e["gid"], "name": e["name"], "place": e["place"], "short": e.get("short", ""), "note": e.get("note", ""), "alt": e["alt"]}
+            {"gid": e["gid"], "name": e["name"], "place": e["place"], "short": e.get("short", ""), "note": e.get("note", ""),
+             "no_date_note": e.get("no_date_note", ""), "alt": e["alt"]}
             for e in extras
         ],
         sites=sites_xy,
