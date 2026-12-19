@@ -29,10 +29,30 @@ sys.path.insert(0, str(HERE))
 import config as C  # noqa: E402
 
 from gpbayes.consumer import AMBIGUOUS, read_consumer  # noqa: E402
-from gpbayes.genotypes import GENO, SNP, read_tgeno  # noqa: E402
 from gpbayes.paths import DATA_DIR, ROOT, SAMPLES_PATH  # noqa: E402
 
 OUT = DATA_DIR / "qpadm"
+
+
+def part(prefix: Path, ext: str) -> Path:
+    """prefix + extension. Path.with_suffix is wrong here: AADR names contain dots (v66.p1_1240K)."""
+    return prefix.with_name(prefix.name + ext)
+
+
+def read_panel(prefix: Path, rows: np.ndarray) -> np.ndarray:
+    """Genotypes for the given rows of any packed TGENO file (2 bits per SNP, 3 = missing)."""
+    geno = part(prefix, ".geno")
+    with open(geno, "rb") as fh:
+        hdr = fh.read(48).split(b"\0")[0].split()
+    assert hdr[0] == b"TGENO", f"{geno} is not packed TGENO"
+    nind, nsnp = int(hdr[1]), int(hdr[2])
+    rowlen = max(48, -(-nsnp // 4))
+    mm = np.memmap(geno, dtype=np.uint8, mode="r", offset=48, shape=(nind, rowlen))
+    packed = np.asarray(mm[np.sort(rows)])[np.argsort(np.argsort(rows))]
+    g = np.empty((len(rows), rowlen * 4), dtype=np.uint8)
+    for k, shift in enumerate((6, 4, 2, 0)):
+        g[:, k::4] = (packed >> shift) & 3
+    return g[:, :nsnp]
 
 
 def targets_of(module: dict) -> tuple[list[str], dict[str, str]]:
@@ -49,11 +69,14 @@ def targets_of(module: dict) -> tuple[list[str], dict[str, str]]:
 def individuals(module: dict) -> pd.DataFrame:
     """One row per AADR individual: gid, row in the AADR files, population label."""
     groups, singles = targets_of(module)
-    anno = pd.read_csv(GENO.with_suffix(".anno"), sep="\t", dtype=str, usecols=[0, 14, 47])
+    panel = C.PANELS[module.get("panel", C.DEFAULT_PANEL)]
+    anno = pd.read_csv(panel["anno"], sep="\t", dtype=str, usecols=[0, 14, 47], low_memory=False)
     anno.columns = ["gid", "group", "assess"]
-    anno["row"] = np.arange(len(anno))
-    gid_row = dict(zip(anno.gid, anno.row))
-    anno = anno[~anno.assess.str.contains("FAIL|CRITICAL", na=False)]
+    # rows are positions in the panel's own .ind, which differ between panels
+    ind = pd.read_csv(part(panel["prefix"], ".ind"), sep=r"\s+", header=None, usecols=[0], names=["gid"], dtype=str)
+    gid_row = {g: i for i, g in enumerate(ind.gid)}
+    anno = anno[anno.gid.isin(gid_row) & ~anno.assess.str.contains("FAIL|CRITICAL", na=False)]
+    anno["row"] = anno.gid.map(gid_row)
 
     refs = [p for p in module["pool"] + module["right"] if p in C.REFERENCES]
     fixed = {**C.OUTGROUPS, **{p: C.REFERENCES[p] for p in refs}}
@@ -63,10 +86,10 @@ def individuals(module: dict) -> pd.DataFrame:
     s = pd.read_parquet(SAMPLES_PATH)
     for name in module["pool"] + module["right"]:   # the report's sources: the NNLS reference individuals
         if name in C.PAPER_SOURCES:
-            sel = s[s.group.isin(C.PAPER_SOURCES[name])]
-            parts.append(pd.DataFrame(dict(gid=sel.gid, row=sel.row, pop=name)))
-    tg = s[s.set.isin(["direct", "modern"]) & s.group.isin(groups)]   # dated genomes, or a present-day panel
-    parts.append(pd.DataFrame(dict(gid=tg.gid, row=tg.row, pop=tg.group)))
+            sel = s[s.group.isin(C.PAPER_SOURCES[name]) & s.gid.isin(gid_row)]
+            parts.append(pd.DataFrame(dict(gid=sel.gid, row=sel.gid.map(gid_row), pop=name)))
+    tg = s[s.set.isin(["direct", "modern"]) & s.group.isin(groups) & s.gid.isin(gid_row)]
+    parts.append(pd.DataFrame(dict(gid=tg.gid, row=tg.gid.map(gid_row), pop=tg.group)))
 
     ind = pd.concat(parts, ignore_index=True)
     ind = ind[~ind.gid.isin(singles.values())]       # a single-genome target leaves any source it was in
@@ -101,10 +124,13 @@ def main(name: str) -> None:
     groups, singles = targets_of(module)
     OUT.mkdir(parents=True, exist_ok=True)
     ind = individuals(module)
+    print(f"panel: {module.get('panel', C.DEFAULT_PANEL)}", flush=True)
 
-    snp = pd.read_csv(SNP, sep=r"\s+", header=None, names=["id", "chr", "cm", "bp", "a1", "a2"])
-    auto = snp.chr.astype(str).isin([str(i) for i in range(1, 23)]).values
-    G = read_tgeno(ind.row.to_numpy(dtype=np.int64))[:, auto].astype(np.uint8)   # n x m, 3 = missing
+    panel = C.PANELS[module.get("panel", C.DEFAULT_PANEL)]
+    snp = pd.read_csv(part(panel["prefix"], ".snp"), sep=r"\s+", header=None,
+                      names=["id", "chr", "cm", "bp", "a1", "a2"], dtype={"id": str, "chr": str, "a1": str, "a2": str})
+    auto = snp.chr.isin([str(i) for i in range(1, 23)]).values
+    G = read_panel(panel["prefix"], ind.row.to_numpy(dtype=np.int64))[:, auto]   # n x m, 3 = missing
     G[G == 3] = 9
     info = {}
     if module.get("consumer"):
@@ -118,14 +144,23 @@ def main(name: str) -> None:
                 g[miss] = 9
                 G = np.vstack([G, g[None, :]])
                 ind = pd.concat([ind, pd.DataFrame(dict(gid=[f"{gid}_meSNPs"], row=[-1], pop=[f"{gid}_meSNPs"]))], ignore_index=True)
-        print(f"Me: {info['consumer_snps_used']:,} HO autosomal SNPs called", flush=True)
+        print(f"Me: {info["consumer_snps_used"]:,} autosomal SNPs called on this panel", flush=True)
 
     counts = ind["pop"].value_counts()
     masked = [f"{g}_meSNPs" for g in singles.values()] if module.get("mask_copies") else []
     target_pops = groups + list(singles.values()) + masked + (["Me"] if module.get("consumer") else [])
-    missing = [p for p in list(C.OUTGROUPS) + module["right"] + module["pool"] + target_pops if p not in counts]
+    # Sources and outgroups must be present; a target group the panel does not carry is dropped with a notice
+    # (the Human Origins array genotypes present-day samples that the 1240K capture does not).
+    needed = list(C.OUTGROUPS) + module["right"] + module["pool"]
+    missing = [p for p in needed if p not in counts]
     if missing:
-        raise ValueError(f"no individuals for: {missing}")
+        raise ValueError(f"no individuals for sources/outgroups: {missing}")
+    absent = [p for p in target_pops if p not in counts]
+    if absent:
+        print(f"not in this panel, dropped: {', '.join(absent)}", flush=True)
+        target_pops = [p for p in target_pops if p in counts]
+    if not target_pops:
+        raise ValueError("no target populations remain in this panel")
 
     lines = (G.T + ord("0")).astype(np.uint8)
     with open(OUT / f"{name}.geno", "wb") as fh:
@@ -138,7 +173,7 @@ def main(name: str) -> None:
     spec = dict(module=name, prefix=str(OUT / name), outgroups=list(C.OUTGROUPS), right=module["right"],
                 pool=module["pool"], paper_model=module.get("paper_model"), max_sources=module["max_sources"],
                 targets=target_pops, labels=labels, per_target=bool(singles or module.get("consumer")),
-                p_accept=C.P_ACCEPT, n=counts.to_dict(),
+                panel=module.get("panel", C.DEFAULT_PANEL), p_accept=C.P_ACCEPT, n=counts.to_dict(),
                 leave_one_out_right=bool(module.get("leave_one_out_right")), **info)
     (OUT / f"{name}.json").write_text(json.dumps(spec, indent=1, ensure_ascii=False))
     print(f"wrote {len(ind)} individuals x {int(auto.sum())} SNPs to {OUT}/{name}.*", flush=True)

@@ -11,7 +11,20 @@ also belongs to a source is taken out of that source. "consumer": True adds the 
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 from gpbayes.config import ANCESTRY_SOURCES
+
+# Genotype panels. The HO compatibility set is the report's; 1240K carries the same ancient individuals at
+# 4.5x the positions, but only 249 of the report's 2,014 present-day basis genomes (the Human Origins array
+# measures HO positions only), so it is used for qpAdm, not for the PCA basis. HO positions are a subset of
+# 1240K, so a module can be re-run on either panel and compared.
+AADR = Path(__file__).resolve().parents[2] / "data" / "aadr"
+PANELS = {
+    "HO": dict(prefix=AADR / "v66.p1_compatibility_HO", anno=AADR / "v66.p1_compatibility_HO.anno"),
+    "1240K": dict(prefix=AADR / "v66.p1_1240K", anno=AADR / "v66.p1_1240K.anno"),
+}
+DEFAULT_PANEL = "HO"
 
 # Fixed outgroups ("right"), as in the old repo's qpAdm runs (src/11_qpadm.R): AADR group labels.
 OUTGROUPS = {
@@ -112,6 +125,19 @@ MODULES = {
     # alone moves them towards the user's result, the difference is the SNP subset, not a platform effect.
     "levant_control": dict(
         description="Present-day Lebanese individuals, all SNPs vs masked to the user's SNPs, Levant distal pool",
+        targets=LEBANESE_CONTROLS, consumer=True, mask_copies=True,
+        pool=["Natufian", "LevantN", "AnatoliaN", "IranN", "CHG", "Steppe", "Yoruba"],
+        right=["WHG", "EHG", "NAfrica"], paper_model=None, max_sources=4,
+    ),
+    # The same Levant question on the 1240K panel: ~6x the SNPs for a consumer genome, so much tighter weights.
+    "levant_1240k": dict(
+        description="The Levant distal module re-run on the 1240K panel", panel="1240K",
+        targets=LEVANT_TARGETS, consumer=True,
+        pool=["Natufian", "LevantN", "AnatoliaN", "IranN", "CHG", "Steppe", "Yoruba"],
+        right=["WHG", "EHG", "NAfrica"], paper_model=None, max_sources=4,
+    ),
+    "levant_control_1240k": dict(
+        description="The masked-SNP Lebanese control on the 1240K panel", panel="1240K",
         targets=LEBANESE_CONTROLS, consumer=True, mask_copies=True,
         pool=["Natufian", "LevantN", "AnatoliaN", "IranN", "CHG", "Steppe", "Yoruba"],
         right=["WHG", "EHG", "NAfrica"], paper_model=None, max_sources=4,
