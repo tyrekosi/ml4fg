@@ -31,3 +31,5 @@ interface/local.json
 
 # OS
 .DS_Store
+results/web/mobest/
+results/figs/*.pdf
