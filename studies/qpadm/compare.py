@@ -36,9 +36,24 @@ def nnls_by_target(spec: dict) -> pd.DataFrame:
     return pd.DataFrame(rows).T.rename(columns=lambda c: c.replace("q_", "nnls_"))
 
 
+def robustness(name: str, models: pd.DataFrame) -> None:
+    """Per target and right-hand set: the report's model's steppe weight and p, and whether WHG+AnatoliaN passes."""
+    paper = models[models.paper_model].set_index(["target", "right_set"])
+    two = models[models.model == "WHG+AnatoliaN"].set_index(["target", "right_set"])
+    r = pd.DataFrame(dict(paper_p=paper.p, paper_Steppe=paper.w_Steppe, paper_se_Steppe=paper.se_Steppe,
+                          whg_anatolia_p=two.p, whg_anatolia_accepted=two.accepted)).reset_index()
+    r.to_csv(OUT / f"{name}_robustness.csv", index=False)
+    g = r.groupby("target").agg(steppe_min=("paper_Steppe", "min"), steppe_max=("paper_Steppe", "max"),
+                                two_way_pass=("whg_anatolia_accepted", "mean"))
+    print(g.round(3).to_string(), "\n")
+
+
 def main(name: str) -> None:
     spec = json.loads((DATA_DIR / "qpadm" / f"{name}.json").read_text())
     models = pd.read_csv(OUT / f"{name}_models.csv")
+    if "right_set" in models and models.right_set.nunique() > 1:
+        robustness(name, models)
+    models = models[models.right_set == "all"] if "right_set" in models else models
     pool = spec["pool"]
     nn = nnls_by_target(spec)
 

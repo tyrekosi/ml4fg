@@ -72,6 +72,12 @@ MODULES = {
         description="The Neolithic groups again, rotating the seven-population distal pool",
         targets="neolithic", pool=DISTAL, right=[], paper_model=None, max_sources=3,
     ),
+    # Robustness: the report's four sources again, refitted with each right-hand population dropped in turn.
+    "neolithic_outgroups": dict(
+        description="The Neolithic groups with the report's sources, leaving out one right-hand population at a time",
+        targets="neolithic", pool=PAPER_MODEL, right=["EHG", "CHG", "LevantN", "NAfrica"], paper_model=PAPER_MODEL,
+        max_sources=4, leave_one_out_right=True,
+    ),
     # Bronze and Iron Age groups with the proximal pool (Yamnaya as one source).
     "bronze_iron": dict(
         description="Bronze and Iron Age groups, rotating the proximal pool (Yamnaya as one source)",

@@ -12,6 +12,7 @@ pinned on the right). Adding a module means adding an entry there; the three ste
 | Module | Pool | Targets |
 | --- | --- | --- |
 | `neolithic` | the report's four NNLS sources (WHG, Anatolia N, Yamnaya, Iran N) | 17 Neolithic/Chalcolithic groups + 2 non-farmer controls |
+| `neolithic_outgroups` | the report's four sources, refitted with each of the 12 right-hand populations left out | the same groups |
 | `neolithic_distal` | distal: WHG, EHG, CHG, Iran N, Anatolia N, Levant N, N African forager (≤ 3 sources) | the same groups |
 | `bronze_iron` | proximal: WHG, Anatolia N, Yamnaya, Iran N, Levant N, N African forager (≤ 4), EHG + CHG right | 16 Bronze/Iron Age and Roman groups |
 | `featured_distal` | distal (≤ 3) | the explorer's 18 featured genomes, one at a time, + the user's genome |
@@ -47,6 +48,10 @@ laptop; qpAdm here is CPU-bound and has no GPU path. The explorer shows accepted
   agrees with the report's f4-ratio check (~8%) and supports the bias described in Appendix B. Several groups
   (Ireland, Scotland, Sardinia, Denmark EN, Chalcolithic Anatolia) reject every model from these four sources,
   which points to ancestry the source set cannot express; later modules with wider pools test that.
+- **Neolithic, outgroup robustness.** Across all 13 right-hand sets (the full set and each population left out),
+  the report's four-source model gives the 16 farmer groups -5% to 13% steppe (mean 4%), never near the NNLS
+  ~21%. WHG + Anatolian farmer passes under every set for LBK, Stuttgart, both French and both Spanish groups
+  (`neolithic_outgroups_robustness.csv`).
 - **Neolithic, distal pool.** WHG + Anatolian farmer is accepted for 9 of 16 farmer groups. Ireland, Scotland,
   Denmark EN, Sardinia N, the Romanian Chalcolithic and Turkey_C still reject every model. These are the largest
   groups (n = 13–38), where qpAdm has the most power, and Ireland/Scotland/Denmark likely need a more local

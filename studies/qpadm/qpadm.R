@@ -33,9 +33,18 @@ subsets <- unlist(lapply(seq_len(min(spec$max_sources, length(spec$pool))),
                          function(k) combn(spec$pool, k, simplify = FALSE)), recursive = FALSE)
 paper   <- if (!length(spec$paper_model)) "" else paste(sort(spec$paper_model), collapse = "+")
 
-fit_target <- function(target, f2) {
+# Right-hand sets: the module's own, plus (leave_one_out_right) the same with each fixed population dropped
+fixed    <- c(spec$outgroups, spec$right)
+variants <- c(list(all = fixed),
+              if (isTRUE(spec$leave_one_out_right)) setNames(lapply(fixed, function(x) setdiff(fixed, x)),
+                                                              paste0("without_", fixed)))
+
+fit_target <- function(target, f2) bind_rows(lapply(names(variants), function(v)
+  fit_variant(target, f2, variants[[v]]) %>% mutate(right_set = v, .after = target)))
+
+fit_variant <- function(target, f2, fixed) {
   bind_rows(lapply(subsets, function(left) {
-    right <- c(spec$outgroups, spec$right, setdiff(spec$pool, left))
+    right <- c(fixed, setdiff(spec$pool, left))
     r <- tryCatch(qpadm(f2, left = left, right = right, target = target, verbose = FALSE),
                   error = function(e) NULL)
     if (is.null(r)) return(NULL)

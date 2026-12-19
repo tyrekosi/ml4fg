@@ -129,7 +129,8 @@ def main(name: str) -> None:
     spec = dict(module=name, prefix=str(OUT / name), outgroups=list(C.OUTGROUPS), right=module["right"],
                 pool=module["pool"], paper_model=module.get("paper_model"), max_sources=module["max_sources"],
                 targets=target_pops, labels=labels, per_target=bool(singles or module.get("consumer")),
-                p_accept=C.P_ACCEPT, n=counts.to_dict(), **info)
+                p_accept=C.P_ACCEPT, n=counts.to_dict(),
+                leave_one_out_right=bool(module.get("leave_one_out_right")), **info)
     (OUT / f"{name}.json").write_text(json.dumps(spec, indent=1, ensure_ascii=False))
     print(f"wrote {len(ind)} individuals x {int(auto.sum())} SNPs to {OUT}/{name}.*", flush=True)
 
