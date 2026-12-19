@@ -1,0 +1,10 @@
+target,label,n,blocks,n_models,n_accepted,best_model,best_p,accepted,best_LevantBA,best_AnatoliaBA,best_IranChL,best_Steppe,best_Yoruba,nnls_WHG,nnls_AnatoliaN,nnls_Steppe,nnls_IranN
+Lebanese,Lebanese,8,704,30,0,,,,,,,,,,,,
+Lebanese_Christian,Lebanese_Christian,9,704,30,0,,,,,,,,,,,,
+Lebanese_Muslim,Lebanese_Muslim,11,704,30,0,,,,,,,,,,,,
+Druze,Druze,40,704,30,0,,,,,,,,,,,,
+Syrian,Syrian,7,704,30,0,,,,,,,,,,,,
+Palestinian,Palestinian,42,704,30,0,,,,,,,,,,,,
+Jordanian,Jordanian,9,704,30,0,,,,,,,,,,,,
+SI-53.SG,Medieval Sidon,1,704,30,0,,,,,,,,,0.08097445421185849,0.46561096909603916,0.40814288090125705,0.045271695790845244
+Me,(Personal) Me!,1,685,30,3,AnatoliaBA,0.14644108013130056,AnatoliaBA (0.15); AnatoliaBA+Steppe (0.26); LevantBA+Steppe (0.10),0.0,1.0,0.0,0.0,0.0,,,,

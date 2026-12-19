@@ -95,21 +95,41 @@
 
   section.where { margin-top: 48px; }
   section.where h2 { font-size: 20px; margin: 0 0 12px; }
-  .where-row { display: grid; grid-template-columns: minmax(0, 760px) 220px; gap: 32px; align-items: start; }
-  #whereMap { display: block; width: 100%; aspect-ratio: 1.32 / 1; }
-  .where-side { font-size: 14px; }
-  .where-side .big { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
-  .where-side input[type=range] { width: 100%; margin: 6px 0 2px; accent-color: var(--post); }
-  .where-side .ends { display: flex; justify-content: space-between; color: var(--grey); font-size: 12px; }
-  .where-side .marks { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; }
-  .where-side button.mark {
-    background: none; border: 0; padding: 0; text-align: left; font-size: 13.5px; color: var(--post);
-    text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
+  #whereMap { display: block; width: 100%; max-width: 860px; aspect-ratio: 1.42 / 1; }
+  .timeline { max-width: 860px; margin: 2px 0 0; padding-left: 40px; padding-right: 78px; }
+  .timeline input[type=range] {
+    display: block; width: 100%; margin: 0; accent-color: var(--post); cursor: pointer;
   }
-  .ramp { margin-top: 14px; }
-  .ramp .bar { height: 8px; background: linear-gradient(90deg, #f2f2f2, #9ECAE1, #08519C); }
-  .ramp .ends { margin-top: 2px; }
-  @media (max-width: 700px) { .where-row { grid-template-columns: 1fr; } }
+  .timeline .ticks {
+    position: relative; height: 15px; font-size: 11px; color: var(--grey);
+    font-variant-numeric: tabular-nums;
+  }
+  .timeline .ticks span { position: absolute; transform: translateX(-50%); top: 1px; white-space: nowrap; }
+  .timeline .marks { position: relative; height: 20px; }
+  .timeline .marks button {
+    position: absolute; transform: translateX(-50%); top: 0; white-space: nowrap;
+    background: none; border: 0; padding: 1px 4px; font: inherit; font-size: 11.5px;
+    color: var(--post); cursor: pointer; border-radius: 3px;
+  }
+  .timeline .marks button::before { content: "▲"; font-size: 7px; vertical-align: 1.5px; margin-right: 3px; }
+  .timeline .marks button:hover { background: #eef2f7; }
+  .timeline .marks button.true { color: var(--pin); }
+  .whereFoot {
+    max-width: 860px; margin-top: 10px; padding-left: 40px; padding-right: 78px;
+    display: flex; gap: 20px; align-items: flex-start; justify-content: space-between;
+  }
+  .whereFoot .note { margin: 0; font-size: 13px; color: var(--grey); max-width: 46em; }
+  .seg { display: flex; border: 1px solid var(--rule); border-radius: 4px; overflow: hidden; flex: none; }
+  .seg button {
+    background: #fff; border: 0; border-left: 1px solid var(--rule); padding: 5px 11px;
+    font: inherit; font-size: 12.5px; color: var(--ink); cursor: pointer; white-space: nowrap;
+  }
+  .seg button:first-child { border-left: 0; }
+  .seg button.on { background: var(--post); color: #fff; }
+  @media (max-width: 700px) {
+    .timeline, .whereFoot { padding-left: 34px; padding-right: 34px; }
+    .whereFoot { flex-direction: column; }
+  }
   section.admix { margin-top: 48px; }
   section.admix h2 { font-size: 20px; margin: 0 0 12px; }
   #admixSvg { display: block; width: 100%; height: auto; font-family: Arial, Helvetica, sans-serif; }
@@ -118,8 +138,15 @@
   .near-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
   .near-cols h3 { font-size: 14.5px; margin: 0 0 6px; }
   .near-cols table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-  .near-cols td { border-bottom: 1px solid var(--rule); padding: 5px 8px 5px 0; vertical-align: top; }
-  .near-cols td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--grey); }
+  .near-cols th {
+    text-align: left; font-size: 11.5px; font-weight: 400; letter-spacing: .04em; text-transform: uppercase;
+    color: var(--grey); border-bottom: 1px solid var(--ink); padding: 0 8px 4px 0; white-space: nowrap;
+  }
+  .near-cols td { border-bottom: 1px solid var(--rule); padding: 6px 8px 6px 0; vertical-align: baseline; }
+  .near-cols th.num, .near-cols td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .near-cols td.num { color: var(--grey); }
+  .near-cols td .where { color: var(--grey); font-size: 12.5px; }
+  .near-cols caption { caption-side: top; text-align: left; font-size: 12.5px; color: var(--grey); padding-bottom: 8px; }
   .near-cols tr[data-i] { cursor: pointer; }
   .near-cols tr[data-i]:hover td { background: #f5f5f5; }
   .misfit { margin: 14px 0 0; font-size: 14px; }
@@ -210,14 +237,18 @@
 
   <section class="where" aria-labelledby="whereTitle">
     <h2 id="whereTitle">Where this ancestry fits</h2>
-    <div class="where-row">
-      <canvas id="whereMap" aria-label="Map of how well the genome's ancestry fits each place at the chosen date"></canvas>
-      <div class="where-side">
-        <label for="whereT">Date</label>
-        <div class="big" id="whereTLabel"></div>
-        <input id="whereT" type="range" min="0" max="10000" step="250">
-        <div class="ends"><span>10,000 BP</span><span>0</span></div>
-        <div class="marks" id="whereMarks"></div>
+    <canvas id="whereMap" aria-label="Map of how well the genome's ancestry fits each place at the chosen date"></canvas>
+    <div class="timeline">
+      <input id="whereT" type="range" min="0" max="10000" step="250"
+             aria-label="Date, years before present" aria-valuetext="">
+      <div class="ticks" id="whereTicks" aria-hidden="true"></div>
+      <div class="marks" id="whereMarks"></div>
+    </div>
+    <div class="whereFoot">
+      <p class="note" id="whereNote"></p>
+      <div class="seg" id="fieldSel" role="radiogroup" aria-label="Ancestry field" hidden>
+        <button type="button" data-v="gp" class="on" role="radio" aria-checked="true">GP-Bayes</button>
+        <button type="button" data-v="mobest" role="radio" aria-checked="false">mobest 1.0.0</button>
       </div>
     </div>
   </section>
@@ -230,8 +261,14 @@
   <section class="near" aria-labelledby="nearTitle">
     <h2 id="nearTitle">Closest genomes (PC1–5)</h2>
     <div class="near-cols">
-      <div><h3>Radiocarbon-dated</h3><table><tbody id="nearAnc"></tbody></table></div>
-      <div><h3>Present-day populations</h3><table><tbody id="nearMod"></tbody></table></div>
+      <div><h3>Radiocarbon-dated</h3><table>
+        <caption>Individual genomes. Click one to open it.</caption>
+        <thead><tr><th>Group and findspot</th><th class="num">¹⁴C date</th><th class="num">Distance</th></tr></thead>
+        <tbody id="nearAnc"></tbody></table></div>
+      <div><h3>Present-day populations</h3><table>
+        <caption>Population means, from the 2,014 genomes of the PCA panel.</caption>
+        <thead><tr><th>Population</th><th class="num">Sampled</th><th class="num">Distance</th></tr></thead>
+        <tbody id="nearMod"></tbody></table></div>
     </div>
     <p class="misfit" id="misfit"></p>
   </section>
@@ -282,6 +319,7 @@
     fetch("data/places.json").then(r => r.json()),
     fetch("data/pca.json").then(r => r.json()),
   ]);
+  const land = await fetch("data/land.json").then(r => r.ok ? r.json() : []).catch(() => []);
   const moderns = await fetch("data/moderns.json").then(r => r.ok ? r.json() : []).catch(() => []);
   const admix = await fetch("data/admixture.json").then(r => r.ok ? r.json() : null).catch(() => null);
   // samples.json rows: [gid, group, locality, country, region, lat, lon, date, pc1..pc5, fold]
@@ -949,7 +987,13 @@
   // ---------- where this ancestry fits: p(place | ancestry, date) over the map, from the genome's held-out field ----------
   // Cells more than 250 km from every findspot are left blank: the field has no data behind them.
   const whereCv = document.getElementById("whereMap"), whereT = document.getElementById("whereT");
-  const whereTLabel = document.getElementById("whereTLabel"), whereMarks = document.getElementById("whereMarks");
+  const whereMarks = document.getElementById("whereMarks"), whereNote = document.getElementById("whereNote");
+  const T_MAX = 10000;
+  const toBP = () => T_MAX - +whereT.value;                 // slider runs left (oldest) to right (present)
+  const setBP = bp => { whereT.value = String(T_MAX - Math.round(bp / 250) * 250); };
+  const atPct = bp => `${100 * (1 - bp / T_MAX)}%`;
+  document.getElementById("whereTicks").innerHTML =
+    [10000, 7500, 5000, 2500, 0].map(v => `<span style="left:${atPct(v)}">${v ? fmt(v) : "0"}</span>`).join("");
   const supported = (() => {
     const m = new Uint8Array(nLat * nLon);
     for (let i = 0; i < nLat; i++) for (let j = 0; j < nLon; j++) {
@@ -961,29 +1005,83 @@
     }
     return m;
   })();
-  let whereField = null, whereFold = -1;
+  let whereField = null, whereFold = "";
   whereT.addEventListener("input", drawWhere);
   async function updateWhere(resetDate) {
     const s = samples[state.i];
     if (resetDate) {
-      const r = findspot(state.i), t = isExtra(s) ? r.med : s[S.date];
-      whereT.value = String(Math.round(t / 250) * 250);
+      const r = findspot(state.i);
+      setBP(isExtra(s) ? r.med : s[S.date]);
       whereMarks.replaceChildren();
-      const add = (label, v) => {
+      const add = (text, v, cls) => {
         const b = document.createElement("button");
-        b.type = "button"; b.className = "mark"; b.textContent = `${label}: ${fmt(v)} BP`;
-        b.addEventListener("click", () => { whereT.value = String(Math.round(v / 250) * 250); drawWhere(); });
+        b.type = "button"; b.className = cls; b.style.left = atPct(v);
+        b.textContent = text; b.title = `Jump to ${fmt(v)} BP`;
+        b.addEventListener("click", () => { setBP(v); drawWhere(); });
         whereMarks.append(b);
       };
-      if (!isExtra(s)) add("Radiocarbon date", s[S.date]);
-      add("Posterior median", r.med);
+      if (!isExtra(s)) add("¹⁴C date", s[S.date], "true");
+      add("estimate", r.med, "");
+      whereNote.textContent = isExtra(s)
+        ? "Drag to ask where this ancestry would fit at any date. Dashed line: the smallest region holding half the probability."
+        : "Drag to ask where this ancestry would fit at any date; the marks jump to this genome's own dates. Dashed line: the smallest region holding half the probability.";
     }
-    if (whereFold !== s[S.fold]) { whereField = await loadField(s[S.fold]); whereFold = s[S.fold]; }
+    const key = `${whichField()}:${s[S.fold]}`;
+    if (whereFold !== key) {
+      whereField = await (whichField() === "mobest" ? loadMobest(s[S.fold]) : loadField(s[S.fold]));
+      whereFold = key;
+    }
     drawWhere();
   }
+  const mobestFields = new Map();
+  function loadMobest(k) {
+    if (!mobestFields.has(k)) {
+      mobestFields.set(k, fetch(`data/mobest_fold${k}.bin`).then(r => r.arrayBuffer()).then(buf => {
+        const q = new Int16Array(buf), n = nLat * nLon * nT * nPC, f = meta.mobest_folds[k];
+        return { mean: q.subarray(0, n), sd: q.subarray(n, 2 * n), mq: f.mean_q, sq: f.sd_q };
+      }));
+    }
+    return mobestFields.get(k);
+  }
+  const fieldSel = document.getElementById("fieldSel");
+  fieldSel.hidden = !(meta.mobest_folds && meta.mobest_folds.length);
+  const whichField = () => fieldSel.querySelector("button.on").dataset.v;
+  fieldSel.addEventListener("click", e => {
+    const b = e.target.closest("button[data-v]");
+    if (!b || b.classList.contains("on")) return;
+    for (const x of fieldSel.querySelectorAll("button")) {
+      x.classList.toggle("on", x === b);
+      x.setAttribute("aria-checked", String(x === b));
+    }
+    updateWhere(false);
+  });
+
+  // Marching squares: the contour enclosing the given share of the probability mass over place.
+  function massContour(P, share) {
+    const sorted = Array.from(P).filter(v => v > 0).sort((a, b) => b - a);
+    let acc = 0, lvl = 0;
+    for (const v of sorted) { acc += v; if (acc >= share) { lvl = v; break; } }
+    const segs = [];
+    for (let i = 0; i < nLat - 1; i++) for (let j = 0; j < nLon - 1; j++) {
+      const v = [P[i * nLon + j], P[i * nLon + j + 1], P[(i + 1) * nLon + j + 1], P[(i + 1) * nLon + j]];
+      const idx = (v[0] > lvl ? 8 : 0) | (v[1] > lvl ? 4 : 0) | (v[2] > lvl ? 2 : 0) | (v[3] > lvl ? 1 : 0);
+      if (idx === 0 || idx === 15) continue;
+      const ip = (a, b, ja, ia, jb, ib) => {
+        const t = (lvl - a) / (b - a || 1e-12);
+        return [ja + (jb - ja) * t, ia + (ib - ia) * t];
+      };
+      const E = [ip(v[0], v[1], j, i, j + 1, i), ip(v[1], v[2], j + 1, i, j + 1, i + 1),
+                 ip(v[3], v[2], j, i + 1, j + 1, i + 1), ip(v[0], v[3], j, i, j, i + 1)];
+      const T = [[], [[2, 3]], [[1, 2]], [[1, 3]], [[0, 1]], [[0, 3], [1, 2]], [[0, 2]], [[0, 3]],
+                 [[0, 3]], [[0, 2]], [[0, 1], [2, 3]], [[0, 1]], [[1, 3]], [[1, 2]], [[2, 3]], []][idx];
+      for (const [p, q] of T) segs.push([E[p], E[q]]);
+    }
+    return segs;
+  }
+
   function drawWhere() {
-    const t = +whereT.value;
-    whereTLabel.textContent = `${fmt(t)} BP`;
+    const t = toBP();
+    whereT.setAttribute("aria-valuetext", `${fmt(t)} BP`);
     const dpr = window.devicePixelRatio || 1, r = whereCv.getBoundingClientRect();
     if (!r.width || !whereField) return;
     whereCv.width = Math.round(r.width * dpr); whereCv.height = Math.round(r.height * dpr);
@@ -1005,38 +1103,85 @@
       }
       ll[c] = v; if (v > mx) mx = v;
     }
-    // Plotted like the report's figures: framed axes in degrees (longitude scaled by cos 50° N), 1° cells drawn
-    // crisp like imshow, one sequential colormap with a colorbar, findspots in grey, the genome's findspot in red.
-    const W = r.width, H = r.height, M = { l: 44, r: 74, t: 26, b: 34 };
+    // relative fit (softened so more than the single best cell reads), and the normalised mass for the contour
+    const rel = new Float64Array(nLat * nLon), mass = new Float64Array(nLat * nLon);
+    let tot = 0;
+    for (let c = 0; c < nLat * nLon; c++) {
+      if (!supported[c]) continue;
+      rel[c] = Math.exp((ll[c] - mx) / 3);
+      mass[c] = Math.exp(ll[c] - mx); tot += mass[c];
+    }
+    for (let c = 0; c < nLat * nLon; c++) mass[c] /= tot || 1;
+
+    // Framed axes in degrees, longitude scaled by cos 50 N, as in the report's figures.
+    const W = r.width, H = r.height, M = { l: 40, r: 78, t: 24, b: 32 };
     const lonA = meta.lon[0] - 0.5, lonB = meta.lon[nLon - 1] + 0.5, latA = meta.lat[0] - 0.5, latB = meta.lat[nLat - 1] + 0.5;
     const k = Math.min((W - M.l - M.r) / ((lonB - lonA) * Math.cos(50 * RAD)), (H - M.t - M.b) / (latB - latA));
     const pw = (lonB - lonA) * Math.cos(50 * RAD) * k, ph = (latB - latA) * k, x0 = M.l, y0 = M.t;
     const X = lo => x0 + (lo - lonA) / (lonB - lonA) * pw, Y = la => y0 + (latB - la) / (latB - latA) * ph;
     const cmap = v => {   // white -> #9ECAE1 -> #08519C, the page's blues
       const st = [[255, 255, 255], [158, 202, 225], [8, 81, 156]], u = Math.min(1, Math.max(0, v)) * 2, i = Math.min(1, Math.floor(u));
-      return `rgb(${st[i].map((x, c) => Math.round(x + (st[i + 1][c] - x) * (u - i))).join(",")})`;
+      return st[i].map((x, c) => x + (st[i + 1][c] - x) * (u - i));
     };
-    g.font = "12px Arial, Helvetica, sans-serif"; g.fillStyle = "#111";
-    g.textAlign = "left"; g.textBaseline = "alphabetic";
-    g.fillText(`p(place | ancestry, date = ${fmt(t)} BP)`, x0, y0 - 9);
-    g.textAlign = "right"; g.fillStyle = "#666";
-    g.fillText("mobest-style similarity search (Schmid & Schiffels 2023), on the GP-Bayes field", x0 + pw, y0 - 9);
-    g.textAlign = "left"; g.fillStyle = "#111";
-    for (let i = 0; i < nLat; i++) for (let j = 0; j < nLon; j++) {
-      const c = i * nLon + j;
-      if (!supported[c]) continue;
-      g.fillStyle = cmap(Math.exp((ll[c] - mx) / 3));   // mildly softened so more than the best cell shows
-      const xa = Math.floor(X(meta.lon[j] - 0.5)), xb = Math.ceil(X(meta.lon[j] + 0.5));
-      const ya = Math.floor(Y(meta.lat[i] + 0.5)), yb = Math.ceil(Y(meta.lat[i] - 0.5));
-      g.fillRect(xa, ya, xb - xa, yb - ya);
+    const landPath = () => {
+      const p = new Path2D();
+      for (const ring of land) {
+        p.moveTo(X(ring[0][0]), Y(ring[0][1]));
+        for (let i = 1; i < ring.length; i++) p.lineTo(X(ring[i][0]), Y(ring[i][1]));
+        p.closePath();
+      }
+      return p;
+    };
+    const LP = landPath();
+    g.save();
+    g.beginPath(); g.rect(x0, y0, pw, ph); g.clip();
+    g.fillStyle = "#eef1f4"; g.fillRect(x0, y0, pw, ph);              // sea
+    g.fillStyle = "#ffffff"; g.fill(LP, "evenodd");                    // land
+
+    // Smooth shading: bilinear in both the value and the support mask, drawn at device resolution.
+    const iw = Math.round(pw * dpr), ih = Math.round(ph * dpr);
+    const img = g.createImageData(iw, ih), px = img.data;
+    for (let y = 0; y < ih; y++) {
+      const la = latB - (y + 0.5) / ih * (latB - latA), fi = la - meta.lat[0];
+      const i0 = Math.min(Math.max(Math.floor(fi), 0), nLat - 2), wi = Math.min(Math.max(fi - i0, 0), 1);
+      for (let x = 0; x < iw; x++) {
+        const lo = lonA + (x + 0.5) / iw * (lonB - lonA), fj = lo - meta.lon[0];
+        const j0 = Math.min(Math.max(Math.floor(fj), 0), nLon - 2), wj = Math.min(Math.max(fj - j0, 0), 1);
+        let v = 0, m = 0;
+        for (const [di, a] of [[0, 1 - wi], [1, wi]]) for (const [dj, b] of [[0, 1 - wj], [1, wj]]) {
+          const c = (i0 + di) * nLon + j0 + dj, w = a * b;
+          v += w * rel[c]; m += w * supported[c];
+        }
+        const o = (y * iw + x) * 4, col = cmap(v);
+        px[o] = col[0]; px[o + 1] = col[1]; px[o + 2] = col[2];
+        px[o + 3] = Math.round(255 * Math.min(1, m * 1.6));            // fade out where the field has no data
+      }
     }
-    g.save(); g.beginPath(); g.rect(x0, y0, pw, ph); g.clip();
-    g.fillStyle = "rgba(0,0,0,0.28)";
-    for (const [la, lo] of meta.sites) { g.beginPath(); g.arc(X(lo), Y(la), 0.9, 0, 6.2832); g.fill(); }
-    g.restore();
+    const off = document.createElement("canvas");
+    off.width = iw; off.height = ih; off.getContext("2d").putImageData(img, 0, 0);
+    g.drawImage(off, x0, y0, pw, ph);
+
+    // 50% of the probability mass over place
+    g.strokeStyle = "#08519C"; g.lineWidth = 1.1; g.setLineDash([4, 3]); g.beginPath();
+    for (const [p, q] of massContour(mass, 0.5)) {
+      g.moveTo(X(meta.lon[0] + p[0]), Y(meta.lat[0] + p[1]));
+      g.lineTo(X(meta.lon[0] + q[0]), Y(meta.lat[0] + q[1]));
+    }
+    g.stroke(); g.setLineDash([]);
+
+    g.strokeStyle = "rgba(0,0,0,0.42)"; g.lineWidth = 0.7; g.stroke(LP);   // coastline
+    g.fillStyle = "rgba(0,0,0,0.3)";
+    for (const [la, lo] of meta.sites) { g.beginPath(); g.arc(X(lo), Y(la), 0.8, 0, 6.2832); g.fill(); }
     g.beginPath(); g.arc(X(s[S.lon]), Y(s[S.lat]), 5, 0, 6.2832);
-    g.fillStyle = "#D62728"; g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 1.2; g.stroke();
-    // frame and ticks
+    g.fillStyle = "#D62728"; g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 1.4; g.stroke();
+    g.restore();
+
+    // titles, frame, ticks
+    g.font = "12px Arial, Helvetica, sans-serif"; g.textBaseline = "alphabetic";
+    g.textAlign = "left"; g.fillStyle = "#111";
+    g.fillText(`p(place | ancestry, date = ${fmt(t)} BP)`, x0, y0 - 8);
+    g.textAlign = "right"; g.fillStyle = "#777"; g.font = "11px Arial, Helvetica, sans-serif";
+    g.fillText(whichField() === "mobest" ? "mobest 1.0.0 field (Schmid & Schiffels 2023)" : "GP-Bayes field", x0 + pw, y0 - 8);
     g.strokeStyle = "#111"; g.lineWidth = 1; g.strokeRect(x0 + 0.5, y0 + 0.5, pw - 1, ph - 1);
     g.fillStyle = "#111"; g.font = "11px Arial, Helvetica, sans-serif";
     g.textAlign = "center"; g.textBaseline = "top";
@@ -1051,18 +1196,22 @@
       g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 - 4, y); g.stroke();
       g.fillText(`${la}°N`, x0 - 6, y);
     }
-    // colorbar
-    const cbx = x0 + pw + 18, cbw = 12, steps = 64;
+    // colorbar and key
+    const cbx = x0 + pw + 16, cbw = 11, steps = 64, cbh = ph * 0.62;
     for (let q = 0; q < steps; q++) {
-      g.fillStyle = cmap(1 - q / (steps - 1));
-      g.fillRect(cbx, y0 + q * ph / steps, cbw, Math.ceil(ph / steps) + 1);
+      const col = cmap(1 - q / (steps - 1));
+      g.fillStyle = `rgb(${col.map(Math.round).join(",")})`;
+      g.fillRect(cbx, y0 + q * cbh / steps, cbw, Math.ceil(cbh / steps) + 1);
     }
-    g.strokeRect(cbx + 0.5, y0 + 0.5, cbw - 1, ph - 1);
-    g.textAlign = "left";
-    g.fillText("best", cbx + cbw + 5, y0 + 6);
-    g.fillText("poor", cbx + cbw + 5, y0 + ph - 6);
-    g.save(); g.translate(cbx + cbw + 30, y0 + ph / 2); g.rotate(Math.PI / 2);
-    g.textAlign = "center"; g.fillText("relative fit", 0, 0); g.restore();
+    g.strokeStyle = "#111"; g.strokeRect(cbx + 0.5, y0 + 0.5, cbw - 1, cbh - 1);
+    g.fillStyle = "#111"; g.textAlign = "left"; g.textBaseline = "middle";
+    g.fillText("best", cbx + cbw + 5, y0 + 5);
+    g.fillText("poor", cbx + cbw + 5, y0 + cbh - 5);
+    g.strokeStyle = "#08519C"; g.lineWidth = 1.1; g.setLineDash([4, 3]);
+    g.beginPath(); g.moveTo(cbx, y0 + cbh + 22); g.lineTo(cbx + cbw + 3, y0 + cbh + 22); g.stroke();
+    g.setLineDash([]);
+    g.fillStyle = "#555"; g.fillText("50% of", cbx + cbw + 7, y0 + cbh + 22);
+    g.fillText("the mass", cbx + cbw + 7, y0 + cbh + 34);
   }
   new ResizeObserver(drawWhere).observe(whereCv);
   let whereGenome = -1;
@@ -1099,7 +1248,7 @@
     };
     const own = add(gid, null);
     const grp = s[S.group];
-    add(`group:${grp}`, `${own ? "Its group" : "Group fit"}: ${grp} (${groupN.get(grp) || 0} dated genomes)`);
+    add(`group:${grp}`, `${own ? "Its group" : "Group fit"}: ${label(grp)} (${groupN.get(grp) || 0} dated genomes)`);
 
     const W = 960, L = 200, R = 190, BW = W - L - R, RH = 22, BH = 14;
     const used = [...new Set(rows.flatMap(r => r.src || []))];
@@ -1144,6 +1293,8 @@
   }
 
   // ---------- closest genomes in PC1-5, and misfit against the held-out field at findspot + 14C date ----------
+  // AADR group labels are machine-readable, not prose: "Italy_Sardinia_IA_a_Nuragic-1" -> "Italy Sardinia IA a Nuragic"
+  const label = g => String(g).replace(/-\d+$/, "").replace(/_/g, " ").replace(/\s+/g, " ").trim();
   const pcDist = (a, b) => { let d = 0; for (let k = 0; k < nPC; k++) d += (a[k] - b[k]) ** 2; return Math.sqrt(d); };
   async function drawNear() {
     const s = samples[state.i], v = s.slice(S.pc, S.pc + nPC);
@@ -1151,13 +1302,14 @@
     samples.forEach((r, i) => { if (i !== state.i && !isExtra(r)) anc.push([pcDist(v, r.slice(S.pc, S.pc + nPC)), i]); });
     anc.sort((a, b) => a[0] - b[0]);
     document.getElementById("nearAnc").innerHTML = anc.slice(0, 6).map(([d, i]) => {
-      const r = samples[i];
-      return `<tr data-i="${i}" tabindex="0"><td>${esc(r[S.group])}<br><span class="aside">${esc(r[S.loc] || r[S.country])}</span></td>` +
+      const r = samples[i], place = String(r[S.loc] || "").split(" (")[0] || r[S.country];
+      return `<tr data-i="${i}" tabindex="0"><td>${esc(label(r[S.group]))}` +
+             (place ? ` <span class="where">· ${esc(place)}</span>` : "") + `</td>` +
              `<td class="num">${fmt(r[S.date])} BP</td><td class="num">${d.toFixed(1)}</td></tr>`;
     }).join("");
     const mod = moderns.map(m => [pcDist(v, m.slice(2)), m]).sort((a, b) => a[0] - b[0]).slice(0, 6);
     document.getElementById("nearMod").innerHTML = mod.map(([d, m]) =>
-      `<tr><td>${esc(m[0].replace(/[._]/g, " "))}</td><td class="num">n = ${m[1]}</td><td class="num">${d.toFixed(1)}</td></tr>`).join("");
+      `<tr><td>${esc(label(m[0]))}</td><td class="num">${m[1]}</td><td class="num">${d.toFixed(1)}</td></tr>`).join("");
     const mf = document.getElementById("misfit");
     if (isExtra(s)) { mf.textContent = ""; return; }
     const F = await loadField(s[S.fold]);
@@ -1176,8 +1328,9 @@
       }
       chi += ((v[k] - mu) / Math.max(1e-3, sd)) ** 2;
     }
-    mf.innerHTML = `Misfit at its findspot and ¹⁴C date: <b>χ²₅ = ${chi.toFixed(1)}</b> ` +
-      `<span class="aside">(median 2.5 for dated genomes, 8.6 for AADR-labelled outliers; above 15.1 is p &lt; 0.01)</span>`;
+    mf.innerHTML = `Distance is Euclidean in PC1–5, the same space the dating model works in. ` +
+      `Misfit of this genome against the field at its own findspot and ¹⁴C date: <b>χ²₅ = ${chi.toFixed(1)}</b> ` +
+      `<span class="aside">(median 2.5 across dated genomes, 8.6 for AADR-labelled outliers; above 15.1 is p &lt; 0.01)</span>`;
   }
   for (const id of ["nearAnc"]) {
     const el = document.getElementById(id);

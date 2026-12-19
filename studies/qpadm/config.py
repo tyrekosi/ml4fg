@@ -36,6 +36,12 @@ REFERENCES = {
     "CHG": ["Georgia_KotiasKlde_Mesolithic", "Georgia_Satsurblia_LateUP"],
     "LevantN": ["Jordan_PPNB"],
     "NAfrica": ["Morocco_Iberomaurusian"],
+    # for the Levant modules
+    "Natufian": ["Israel_Natufian"],
+    "Yoruba": ["Yoruba"],                       # proxy for sub-Saharan African ancestry
+    "LevantBA": ["Lebanon_MBA", "Israel_MLBA"],
+    "AnatoliaBA": ["Turkey_MLBA"],
+    "IranChL": ["Iran_SehGabi_C"],
 }
 
 # Pools from the old repo's rotations: "distal" for any period, "proximal" (Yamnaya as one source, with EHG and
@@ -52,6 +58,13 @@ FEATURED = {   # the explorer's featured genomes (interface/build.py)
 }
 FEATURED_LATER = ["Punic Motya", "Trypillia", "Bell Beaker", "EBA Ebla", "Phoenician", "Medieval Sidon", "Viking",
                   "Kura-Araxes", "Lombard-era"]   # after ~5,500 BP, where the proximal pool is meaningful
+
+LEVANT_MODERN = ["Lebanese", "Lebanese_Christian", "Lebanese_Muslim", "Druze", "Syrian", "Palestinian", "Jordanian"]
+LEVANT_TARGETS = {k: FEATURED[k] for k in ("Phoenician", "EBA Ebla", "Medieval Sidon")} | {"groups": LEVANT_MODERN + ["Lebanon_MBA", "Israel_MLBA"]}
+
+LEBANESE_CONTROLS = {f"Lebanese {g.split('.')[0]}": g for g in (
+    "Lebanon1.HO", "Lebanon3.HO", "Lebanon5.HO", "Lebanon7.HO", "Lebanese1AQ127.HO", "Lebanese4AQ115.HO",
+    "Lebanese8AS15.HO", "Lebanese2AQ121.HO", "Lebanese7AR20.HO", "Lebanese11AS14.HO")}
 
 MODULES = {
     # Does qpAdm, with the report's own four sources and individuals, reproduce the NNLS split?
@@ -77,6 +90,31 @@ MODULES = {
         description="The Neolithic groups with the report's sources, leaving out one right-hand population at a time",
         targets="neolithic", pool=PAPER_MODEL, right=["EHG", "CHG", "LevantN", "NAfrica"], paper_model=PAPER_MODEL,
         max_sources=4, leave_one_out_right=True,
+    ),
+    # The Levant, distal: Natufians as their own source (Levant N = PPNB already carries Anatolian-farmer-like
+    # ancestry), a Yoruba proxy for African ancestry, and Taforalt/WHG/EHG on the right to tell Natufian from
+    # Anatolian farmer. Present-day Levantine populations run under the same model, as a yardstick.
+    "levant": dict(
+        description="Levantine genomes and present-day populations, distal pool with Natufians",
+        targets=LEVANT_TARGETS, consumer=True,
+        pool=["Natufian", "LevantN", "AnatoliaN", "IranN", "CHG", "Steppe", "Yoruba"],
+        right=["WHG", "EHG", "NAfrica"], paper_model=None, max_sources=4,
+    ),
+    # The Levant, proximal: Bronze Age sources, with the distal populations on the right.
+    "levant_proximal": dict(
+        description="Present-day Levantine populations, Bronze Age sources",
+        targets={k: v for k, v in LEVANT_TARGETS.items() if k not in ("Phoenician", "EBA Ebla")} | {"groups": LEVANT_MODERN},
+        consumer=True, pool=["LevantBA", "AnatoliaBA", "IranChL", "Steppe", "Yoruba"],
+        right=["WHG", "EHG", "CHG", "NAfrica", "Natufian", "AnatoliaN", "IranN"], paper_model=None, max_sources=4,
+    ),
+    # Control for the user's genome: single present-day Lebanese genomes, each fitted twice under the "levant"
+    # model, once on all their SNPs and once masked to exactly the SNPs the user's consumer file has. If masking
+    # alone moves them towards the user's result, the difference is the SNP subset, not a platform effect.
+    "levant_control": dict(
+        description="Present-day Lebanese individuals, all SNPs vs masked to the user's SNPs, Levant distal pool",
+        targets=LEBANESE_CONTROLS, consumer=True, mask_copies=True,
+        pool=["Natufian", "LevantN", "AnatoliaN", "IranN", "CHG", "Steppe", "Yoruba"],
+        right=["WHG", "EHG", "NAfrica"], paper_model=None, max_sources=4,
     ),
     # Bronze and Iron Age groups with the proximal pool (Yamnaya as one source).
     "bronze_iron": dict(

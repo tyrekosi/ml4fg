@@ -23,6 +23,7 @@ QPADM_DIR = RESULTS_DIR / "studies" / "qpadm"
 POOL_OF = {   # module -> how the page labels its pool
     "neolithic": "report's 4 sources", "neolithic_distal": "distal", "bronze_iron": "proximal",
     "featured_distal": "distal", "featured_proximal": "proximal",
+    "levant": "Levant, with Natufians", "levant_proximal": "Levant, Bronze Age sources",
 }
 MAX_PER_POOL = 3
 
