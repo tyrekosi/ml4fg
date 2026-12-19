@@ -72,15 +72,15 @@
   .pager button.next:not(:disabled) { background: var(--ink); border-color: var(--ink); color: #fff; }
 
   .places { margin: 10px 0 0; font-size: 14px; color: var(--grey); }
-  .places button {
-    background: none; border: 0; padding: 0; margin: 0 2px; color: var(--post);
-    text-decoration: underline; text-underline-offset: 2px; cursor: pointer; font-size: 14px;
+  .places select {
+    font: inherit; font-size: 14px; color: var(--ink); margin-left: 4px;
+    padding: 4px 8px; border: 1px solid #bdbdbd; border-radius: 3px; background: #fff;
   }
+  .places select:focus { outline: 2px solid var(--post); outline-offset: -1px; }
   .places[hidden] { display: none; }
 
   section.more { margin-top: 48px; }
-  section.more h2 { font-size: 20px; margin: 0 0 4px; }
-  section.more > p { margin: 0 0 14px; color: var(--grey); font-size: 15px; max-width: 46em; }
+  section.more h2 { font-size: 20px; margin: 0 0 12px; }
 
   .search { position: relative; max-width: 520px; margin-bottom: 14px; }
   .search input {
@@ -128,19 +128,18 @@
   <svg id="fig" class="movable" role="img" aria-labelledby="title caption"></svg>
   <p class="loading" id="loading">Loading the ancestry field…</p>
   <p class="caption" id="caption" aria-live="polite"></p>
-  <p class="places" id="places" hidden>Move the pin: <span id="placeLinks"></span></p>
+  <p class="places" id="places" hidden><label for="placeSel">Move the pin to</label> <select id="placeSel"></select></p>
 
   <div class="controls">
     <div class="steps" id="steps" role="tablist" aria-label="Steps"></div>
     <div class="pager">
-      <button id="prev" type="button">← Back</button>
-      <button id="next" type="button" class="next">Next →</button>
+      <button id="prev" type="button">Back</button>
+      <button id="next" type="button" class="next">Next</button>
     </div>
   </div>
 
   <section class="more">
     <h2>Try another genome</h2>
-    <p>Any of the 4,238 radiocarbon-dated genomes. Estimates are held out: the model never saw the genome's site.</p>
     <div class="search">
       <label class="visually-hidden" for="q">Search genomes</label>
       <input id="q" type="search" placeholder="Search by sample ID, group, place or country" autocomplete="off" spellcheck="false">
@@ -327,10 +326,14 @@
   function defaultAlt(i) {
     const s = samples[i];
     const f = featured.find(x => x.gid === s[S.gid]);
-    if (f) return { ...f.alt };
+    if (f) return { ...f.alt, preset: true };
     const far = PLACES.map(p => ({ p, d: Math.hypot(p.lat - s[S.lat], (p.lon - s[S.lon]) * Math.cos(s[S.lat] * RAD)) }))
       .filter(x => x.d > 8).sort((a, b) => a.d - b.d)[0];
-    return { ...(far ? far.p : PLACES[0]) };
+    return { ...(far ? far.p : PLACES[0]), preset: true };
+  }
+  function haversineKm(la1, lo1, la2, lo2) {
+    const a = Math.sin((la2 - la1) * RAD / 2) ** 2 + Math.cos(la1 * RAD) * Math.cos(la2 * RAD) * Math.sin((lo2 - lo1) * RAD / 2) ** 2;
+    return 12742 * Math.asin(Math.sqrt(Math.min(1, a)));
   }
   const clampLat = v => Math.min(meta.lat[nLat - 1], Math.max(lat0, v));
   const clampLon = v => Math.min(meta.lon[nLon - 1], Math.max(lon0, v));
@@ -338,6 +341,11 @@
   async function computeAlt() {
     const token = ++state.altToken;
     const s = samples[state.i], a = state.alt;
+    if (Math.abs(a.lat - clampLat(s[S.lat])) < 0.01 && Math.abs(a.lon - clampLon(s[S.lon])) < 0.01) {
+      state.altResult = findspot(state.i);   // back at the real findspot: the exact held-out posterior, as in step 4
+      render();
+      return;
+    }
     const F = await loadField(s[S.fold]);
     if (token !== state.altToken) return;
     const lik = gridLogLik(F, s.slice(S.pc, S.pc + nPC), a.lat, a.lon);
@@ -510,9 +518,9 @@
           ? "Here's one real genome from Punic Motya in Sicily. We know where it was found; BP means years before present."
           : `Here's one real genome, ${esc(genomeName(s))} (${esc(s[S.gid])}), found at ${esc(placeName(s))}. We know where it was found; BP means years before present.`;
       case 2:
-        return `The likelihood: at each candidate date, how well does the field's expected ancestry at ${esc(here)} explain this genome?`;
+        return `At each candidate date, how well does the field's expected ancestry at ${esc(here)} explain this genome?`;
       case 3:
-        return "The prior: which dates are common among dated genomes near here.";
+        return "The prior (which dates are common among dated genomes near here).";
       case 4: {
         const pk = peaks(r.post), inside = s[S.date] >= r.lo && s[S.date] <= r.hi;
         const shape = pk.length > 1 ? `It has ${pk.length === 2 ? "two" : pk.length} peaks. ` : "";
@@ -523,9 +531,14 @@
       case 5: {
         const a = state.altResult;
         if (!a) return "Reading the field at the new place…";
-        const moved = Math.abs(a.med - r.med) >= 250;
-        return `Same genome, but pretend it was found in ${esc(state.alt.name)}: the median ${moved ? "moves" : "barely moves"} from ${fmt(r.med)} to ${fmt(a.med)} BP` +
-          ` (90% interval ${fmt(a.hi)}–${fmt(a.lo)}). Place changes the answer, which is the whole point of conditioning on it.` +
+        const p = state.alt, km = haversineKm(s[S.lat], s[S.lon], p.lat, p.lon);
+        const coords = nameFor(p.lat, p.lon);
+        const where = km < 25 ? `at its real findspot, ${esc(placeName(s))}`
+          : p.near ? `near ${esc(p.near)} (${coords}), ${fmt(km)} km from ${esc(here)}`
+          : p.preset ? `in ${esc(p.name)} (${coords}), ${fmt(km)} km from ${esc(here)}`
+          : `at ${coords}, ${fmt(km)} km from ${esc(here)}`;
+        const lead = km < 25 ? `Back ${where}` : `Pretend it was found ${where}`;
+        return `${lead}: median ${fmt(a.med)} BP, 90% interval ${fmt(a.hi)}–${fmt(a.lo)}.` +
           ` <span class="aside">Click or drag on the map to try anywhere else.</span>`;
       }
     }
@@ -547,20 +560,29 @@
     if (e.key === "ArrowRight") setStep(state.step + 1);
     if (e.key === "ArrowLeft") setStep(state.step - 1);
   });
-  const placeLinks = document.getElementById("placeLinks");
-  function drawPlaceLinks() {
+  // "Move the pin to" dropdown: preset places, the real findspot, and "elsewhere" once the pin is dragged
+  const placeSel = document.getElementById("placeSel");
+  function placeOptions() {
     const s = samples[state.i];
-    placeLinks.replaceChildren();
-    const opts = [...PLACES, { name: shortPlace(s), lat: s[S.lat], lon: s[S.lon], home: true }];
-    opts.forEach((p, k) => {
-      if (k) placeLinks.append(" · ");
-      const b = document.createElement("button");
-      b.type = "button";
-      b.textContent = p.home ? `back to ${p.name}` : p.name;
-      b.addEventListener("click", () => moveTo({ name: p.name, lat: clampLat(p.lat), lon: clampLon(p.lon) }));
-      placeLinks.append(b);
-    });
+    return [...PLACES, { name: shortPlace(s), lat: s[S.lat], lon: s[S.lon], home: true }];
   }
+  function drawPlaceLinks() {
+    placeSel.replaceChildren();
+    placeOptions().forEach((p, k) => placeSel.append(new Option(p.home ? `${p.name} (where it was found)` : p.name, String(k))));
+    placeSel.append(new Option("Elsewhere (moved on the map)", "map"));
+    placeSel.lastChild.disabled = true;
+    syncPlaceSel();
+  }
+  function syncPlaceSel() {
+    const a = state.alt;
+    const opts = placeOptions(), same = p => a && Math.abs(clampLat(p.lat) - a.lat) < 0.01 && Math.abs(clampLon(p.lon) - a.lon) < 0.01;
+    const k = same(opts[opts.length - 1]) ? opts.length - 1 : opts.findIndex(same);   // the real findspot wins over a nearby preset
+    placeSel.value = k >= 0 ? String(k) : "map";
+  }
+  placeSel.addEventListener("change", () => {
+    const p = placeOptions()[+placeSel.value];
+    if (p) moveTo({ name: p.name, lat: clampLat(p.lat), lon: clampLon(p.lon), preset: true });
+  });
 
   function setStep(n) {
     const next = Math.min(5, Math.max(1, n));
@@ -587,12 +609,25 @@
     const lat = MAP_LAT[0] + (1 - (p.y - L.map.y) / L.map.h) * (MAP_LAT[1] - MAP_LAT[0]);
     return { lat: clampLat(lat), lon: clampLon(lon) };
   }
+  function placeAt(lat, lon) {
+    // name a map point after the nearest findspot of a dated genome, if one is within 150 km
+    let best = null, bestKm = Infinity;
+    for (const s of samples) {
+      const km = haversineKm(lat, lon, s[S.lat], s[S.lon]);
+      if (km < bestKm) { bestKm = km; best = s; }
+    }
+    if (best && bestKm <= 150) {
+      const loc = (best[S.loc] || "").split("(")[0].replace(/-/g, " ").trim() || best[S.country];
+      return { name: loc, near: `${loc}, ${best[S.country]}`, lat, lon };
+    }
+    return { name: nameFor(lat, lon), lat, lon };
+  }
   function nameFor(lat, lon) {
     return `${Math.abs(lat).toFixed(1)}° ${lat >= 0 ? "N" : "S"}, ${Math.abs(lon).toFixed(1)}° ${lon >= 0 ? "E" : "W"}`;
   }
   function onPointer(e) {
     const { lat, lon } = pointerToLatLon(e);
-    pending = { name: nameFor(lat, lon), lat, lon };
+    pending = placeAt(lat, lon);
     requestAnimationFrame(() => { if (pending) { moveTo(pending); pending = null; } });
   }
   function bindMap(hit) {
@@ -647,6 +682,7 @@
     document.getElementById("count").textContent = `${state.step}/5`;
     document.getElementById("caption").innerHTML = caption();
     document.getElementById("places").hidden = state.step !== 5;
+    syncPlaceSel();
     document.getElementById("prev").disabled = state.step === 1;
     document.getElementById("next").disabled = state.step === 5;
     [...stepsEl.children].forEach((b, k) => b.setAttribute("aria-current", k + 1 === state.step ? "step" : "false"));
@@ -669,8 +705,7 @@
   const at = (h.get("at") || "").split(",").map(Number);
   if (at.length === 2 && at.every(Number.isFinite)) {
     const named = PLACES.find(p => Math.abs(p.lat - at[0]) < 0.01 && Math.abs(p.lon - at[1]) < 0.01);
-    state.alt = { name: named ? named.name : nameFor(clampLat(at[0]), clampLon(at[1])), lat: clampLat(at[0]), lon: clampLon(at[1]) };
-    if (state.alt.lat === 50.08 && state.alt.lon === 14.42) state.alt.name = "Prague";
+    state.alt = named ? { name: named.name, lat: named.lat, lon: named.lon, preset: true } : placeAt(clampLat(at[0]), clampLon(at[1]));
   }
   if (state.step === 5) computeAlt();
   document.getElementById("loading").remove();
