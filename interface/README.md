@@ -16,3 +16,21 @@ Split into two modes:
    Optionally copy `local.example.json` to `local.json` (git-ignored) to prefill a local genotype path.
 
 > **Evaluation note:** the static explorer is held out (see above). The local server still uses a field fit on all 4,238 genomes, so treat it as illustration.
+## Map data
+
+`docs/data/land.json` is Natural Earth's 110 m land polygons (naturalearthdata.com, public domain), clipped to
+the field's bounding box and rounded to 2 decimal places (22 KB, 13 rings).
+
+## mobest fields
+
+`docs/data/mobest_fold*.bin` are the same grid and site folds computed with the real `mobest` package
+(Schmid & Schiffels 2023, v1.0.0) at its default kernel, so the map can be drawn from either field:
+
+```sh
+python interface/mobest/export_inputs.py   # -> results/web/mobest/{individuals,grid,time}.csv
+Rscript interface/mobest/fields.R          # -> results/web/mobest/fold{0..5}.bin   (~5 min)
+python interface/build.py                  # packs them into docs/data/
+```
+
+Needs `mobest` in `.Rlib` (see studies/mobest_parity). The explorer falls back to the GP-Bayes field alone when
+these files are absent.

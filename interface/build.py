@@ -115,6 +115,20 @@ def main() -> None:
             fh.write(q_sd.tobytes())
         folds.append(dict(mean_q=[mean_lo, mean_scale], sd_q=[sd_lo, sd_scale], kernel=str(z["kernel"])))
 
+    # mobest's field (interface/mobest/fields.R), same grid and folds, packed the same way; optional
+    mobest_folds = []
+    if all((WEB_RESULTS_DIR / "mobest" / f"fold{k}.bin").exists() for k in range(N_FOLDS + 1)):
+        for k in range(N_FOLDS + 1):
+            b = np.fromfile(WEB_RESULTS_DIR / "mobest" / f"fold{k}.bin", dtype="<f4")
+            n = b.size // 2
+            q_mean, mean_lo, mean_scale = _quantize_i16(b[:n].reshape(mean.shape))
+            q_sd, sd_lo, sd_scale = _quantize_i16(b[n:].reshape(mean.shape))
+            with open(out_dir / f"mobest_fold{k}.bin", "wb") as fh:
+                fh.write(q_mean.tobytes())
+                fh.write(q_sd.tobytes())
+            mobest_folds.append(dict(mean_q=[mean_lo, mean_scale], sd_q=[sd_lo, sd_scale],
+                                     kernel="mobest 1.0.0 default: 800 km, 800 y, nugget 0.1"))
+
     # Exact held-out log-likelihood at each true findspot on the 50-year grid, in samples.json order:
     # shifted so each row's maximum is 0, clipped at -LL_FLOOR, packed as Int16.
     extras = json.loads(EXTRA_PATH.read_text()) if EXTRA_PATH.exists() else []
@@ -133,6 +147,7 @@ def main() -> None:
         n_pcs=len(GP_FEATS),
         shape=list(mean.shape),
         folds=folds,
+        mobest_folds=mobest_folds,
         loglik_floor=LL_FLOOR,
         prior=dict(bw_km=PRIOR_BW_KM, bw_t=PRIOR_BW_T, floor=PRIOR_FLOOR, grid=GRID.tolist()),
         n_direct=len(dr),
@@ -168,6 +183,16 @@ def main() -> None:
         rows.append([e["gid"], e["name"], e["place"], "", "", e["lat"], e["lon"], None,
                      *[round(float(v), 3) for v in e["pcs"]], N_FOLDS])
     (out_dir / "samples.json").write_text(json.dumps(rows, separators=(",", ":")))
+
+    # Present-day populations (the PCA basis panel) as 5-PC centroids, for the nearest-neighbour list
+    mod = samples[(samples["set"] == "modern") & ~samples["group"].fillna("").str.contains("QCremove|Ignore|outlier|contam", case=False)]
+    cen = mod.groupby("group")[list(GP_FEATS)].agg(["mean"]).droplevel(1, axis=1).join(mod.groupby("group").size().rename("n"))
+    moderns = [[g, int(r.n), *[round(float(r[f]), 3) for f in GP_FEATS]] for g, r in cen.iterrows() if r.n >= 3]
+    (out_dir / "moderns.json").write_text(json.dumps(moderns, separators=(",", ":"), ensure_ascii=False))
+
+    from admixture import build as build_admixture   # NNLS splits + accepted qpAdm models
+    n_fit = build_admixture(dr, out_dir, {e["gid"] for e in extras})
+    print(f"admixture.json: qpAdm fits for {n_fit} genomes/groups", flush=True)
 
     stale = out_dir / "field.bin"  # full-data field from earlier builds: not held out, no longer used
     if stale.exists():

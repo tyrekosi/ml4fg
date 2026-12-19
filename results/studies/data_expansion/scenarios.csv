@@ -1,0 +1,8 @@
+scenario,n_direct,added,sites
+"report: HO panel, >= 20k SNPs, W Eurasia, no 1st-degree relatives",4275,0,1521
+"HO panel, >= 10k SNPs",4535,261,1593
+"HO panel, >= 5k SNPs",4685,412,1627
+"1240K coverage counted, >= 20k (needs 1240K genotypes)",4691,424,1628
+"HO panel, keep relatives",4432,157,1522
+"HO panel, whole world",6124,1851,2244
+"everything: 1240K, >= 10k, whole world, keep relatives",7059,2792,2408

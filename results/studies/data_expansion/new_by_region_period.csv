@@ -1,0 +1,78 @@
+region,kyr,report,added at >= 10k,gain_%
+Anatolia / Levant,0,18,0,0.0
+Anatolia / Levant,1,21,0,0.0
+Anatolia / Levant,2,14,1,7.0
+Anatolia / Levant,3,46,5,11.0
+Anatolia / Levant,4,18,2,11.0
+Anatolia / Levant,5,38,5,13.0
+Anatolia / Levant,6,2,0,0.0
+Anatolia / Levant,7,5,1,20.0
+Anatolia / Levant,8,22,0,0.0
+Anatolia / Levant,9,6,0,0.0
+Caucasus / Iran / Central Asia,0,33,2,6.0
+Caucasus / Iran / Central Asia,1,56,0,0.0
+Caucasus / Iran / Central Asia,2,71,5,7.0
+Caucasus / Iran / Central Asia,3,71,5,7.0
+Caucasus / Iran / Central Asia,4,147,5,3.0
+Caucasus / Iran / Central Asia,5,78,6,8.0
+Caucasus / Iran / Central Asia,6,57,2,4.0
+Caucasus / Iran / Central Asia,7,31,4,13.0
+Caucasus / Iran / Central Asia,8,3,0,0.0
+Caucasus / Iran / Central Asia,9,8,0,0.0
+Central Europe,0,108,2,2.0
+Central Europe,1,133,8,6.0
+Central Europe,2,124,4,3.0
+Central Europe,3,146,17,12.0
+Central Europe,4,264,13,5.0
+Central Europe,5,98,10,10.0
+Central Europe,6,105,6,6.0
+Central Europe,7,100,8,8.0
+Central Europe,8,4,1,25.0
+Central Europe,9,2,0,0.0
+"Mediterranean (It, Balkans)",0,36,0,0.0
+"Mediterranean (It, Balkans)",1,102,4,4.0
+"Mediterranean (It, Balkans)",2,136,4,3.0
+"Mediterranean (It, Balkans)",3,94,6,6.0
+"Mediterranean (It, Balkans)",4,86,5,6.0
+"Mediterranean (It, Balkans)",5,31,0,0.0
+"Mediterranean (It, Balkans)",6,113,7,6.0
+"Mediterranean (It, Balkans)",7,51,8,16.0
+"Mediterranean (It, Balkans)",8,24,2,8.0
+"Mediterranean (It, Balkans)",9,10,1,10.0
+N Africa / Iberia S,0,1,0,0.0
+N Africa / Iberia S,1,6,0,0.0
+N Africa / Iberia S,2,19,0,0.0
+N Africa / Iberia S,3,1,0,0.0
+N Africa / Iberia S,5,2,0,0.0
+N Africa / Iberia S,6,6,0,0.0
+N Africa / Iberia S,7,5,0,0.0
+N Africa / Iberia S,8,1,0,0.0
+N Europe / Baltic,0,56,5,9.0
+N Europe / Baltic,1,328,13,4.0
+N Europe / Baltic,2,76,3,4.0
+N Europe / Baltic,3,68,8,12.0
+N Europe / Baltic,4,118,9,8.0
+N Europe / Baltic,5,96,6,6.0
+N Europe / Baltic,6,26,1,4.0
+N Europe / Baltic,7,30,5,17.0
+N Europe / Baltic,8,8,0,0.0
+N Europe / Baltic,9,7,0,0.0
+Steppe / E Europe,0,2,0,0.0
+Steppe / E Europe,1,12,1,8.0
+Steppe / E Europe,2,22,1,5.0
+Steppe / E Europe,3,7,0,0.0
+Steppe / E Europe,4,42,1,2.0
+Steppe / E Europe,5,3,2,67.0
+Steppe / E Europe,6,21,7,33.0
+Steppe / E Europe,7,45,8,18.0
+Steppe / E Europe,8,19,2,11.0
+W Europe / British Isles,0,34,0,0.0
+W Europe / British Isles,1,106,5,5.0
+W Europe / British Isles,2,240,10,4.0
+W Europe / British Isles,3,104,7,7.0
+W Europe / British Isles,4,85,11,13.0
+W Europe / British Isles,5,93,2,2.0
+W Europe / British Isles,6,39,1,3.0
+W Europe / British Isles,7,25,1,4.0
+W Europe / British Isles,8,4,3,75.0
+W Europe / British Isles,9,6,0,0.0

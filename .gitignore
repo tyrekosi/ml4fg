@@ -12,6 +12,7 @@ build/
 
 # Raw / large data (see data/README.md to fetch)
 data/aadr/
+data/aadr
 data/external/
 data/qpadm/
 
@@ -30,3 +31,5 @@ interface/local.json
 
 # OS
 .DS_Store
+results/web/mobest/
+results/figs/*.pdf
