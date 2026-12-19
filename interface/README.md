@@ -3,13 +3,16 @@
 Split into two modes:
 
 1. **Static GitHub Pages explorer (`docs/index.html`)** — runs entirely in the browser with no Python server.
-   - `python interface/build.py` exports `results/web/field_grid.npz` and `results/web/samples.parquet` to `docs/data/`.
-   - The browser performs Bayesian inversion directly in JavaScript: pick any of the 4,238 directly dated genomes to view its flat-prior and spatial-prior date posteriors, and drag or click the findspot on the map to watch the counterfactual date posterior shift in real time.
+   - Mirrors the 5-step Motya walkthrough (`1/5` findspot → `2/5` likelihood → `3/5` spatial prior → `4/5` posterior with median & 90% interval → `5/5` counterfactual place shift), then lets you drag the pin anywhere across Europe or search all 4,238 directly dated genomes.
+   - Rebuild static data from the pipeline's exported field grid:
+     ```sh
+     uv run gpbayes interface
+     ```
    - Enable GitHub Pages on `main` → `/docs` to publish at `tyrekosi.github.io/ml4fg`.
 
 2. **Local consumer-DNA server (`interface/serve.py`)** — runs strictly on `127.0.0.1` so personal 23andMe / AncestryDNA / MyHeritage exports never leave your machine and can be projected against `data/processed/pca_basis.npz`.
    ```sh
-   python interface/serve.py
+   uv run gpbayes interface --serve
    ```
    Optionally copy `local.example.json` to `local.json` (git-ignored) to prefill a local genotype path.
 

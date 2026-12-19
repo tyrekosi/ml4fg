@@ -67,7 +67,7 @@ def main() -> None:
     tv = turnover(d).reindex(REG_ORDER)
     mae = perf.reindex(REG_ORDER)
     tab = M.copy()
-    tab["total"] = M.sum(1)
+    tab["total"] = M.sum(axis=1)
     tab["turnover_r2"] = tv.round(3)
     tab["mae_gpbayes_spatial"] = mae
     tab.to_csv(STUDIES_RESULTS_DIR / "sampling_structure.csv")
