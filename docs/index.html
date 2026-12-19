@@ -71,12 +71,26 @@
   .pager button:disabled { color: #bbb; border-color: #e3e3e3; cursor: default; }
   .pager button.next:not(:disabled) { background: var(--ink); border-color: var(--ink); color: #fff; }
 
-  .places { margin: 10px 0 0; font-size: 14px; color: var(--grey); }
-  .places select {
-    font: inherit; font-size: 14px; color: var(--ink); margin-left: 4px;
-    padding: 4px 8px; border: 1px solid #bdbdbd; border-radius: 3px; background: #fff;
+  .places { margin: 10px 0 0; font-size: 14px; color: var(--grey); display: flex; align-items: center; gap: 8px; }
+  .combo { position: relative; width: 300px; max-width: 70vw; }
+  .combo input {
+    width: 100%; font: inherit; font-size: 14px; color: var(--ink);
+    padding: 5px 28px 5px 8px; border: 1px solid #bdbdbd; border-radius: 3px; background: #fff;
   }
-  .places select:focus { outline: 2px solid var(--post); outline-offset: -1px; }
+  .combo::after {   /* caret, so it reads as a menu */
+    content: ""; position: absolute; right: 10px; top: 50%; margin-top: -2px; pointer-events: none;
+    border: 5px solid transparent; border-top-color: var(--grey); border-bottom: 0;
+  }
+  .combo input:focus { outline: 2px solid var(--post); outline-offset: -1px; border-color: var(--post); }
+  .combo ul {
+    position: absolute; z-index: 10; left: 0; right: 0; top: calc(100% + 2px); margin: 0; padding: 4px 0;
+    list-style: none; background: #fff; border: 1px solid #bdbdbd; border-radius: 3px;
+    max-height: 280px; overflow-y: auto; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  }
+  .combo li { padding: 5px 10px; cursor: pointer; color: var(--ink); display: flex; justify-content: space-between; gap: 10px; }
+  .combo li .kind { color: var(--grey); font-size: 12.5px; white-space: nowrap; }
+  .combo li.group { color: var(--grey); font-size: 12px; cursor: default; padding-top: 8px; }
+  .combo li[aria-selected="true"] { background: #eaf1f8; }
   .places[hidden] { display: none; }
 
   section.more { margin-top: 48px; }
@@ -128,7 +142,14 @@
   <svg id="fig" class="movable" role="img" aria-labelledby="title caption"></svg>
   <p class="loading" id="loading">Loading the ancestry field…</p>
   <p class="caption" id="caption" aria-live="polite"></p>
-  <p class="places" id="places" hidden><label for="placeSel">Move the pin to</label> <select id="placeSel"></select></p>
+  <div class="places" id="places" hidden>
+    <label for="placeQ">Move the pin to</label>
+    <div class="combo">
+      <input id="placeQ" type="text" role="combobox" aria-expanded="false" aria-controls="placeList" aria-autocomplete="list"
+             autocomplete="off" spellcheck="false" placeholder="Search a town, region or findspot">
+      <ul id="placeList" role="listbox" hidden></ul>
+    </div>
+  </div>
 
   <div class="controls">
     <div class="steps" id="steps" role="tablist" aria-label="Steps"></div>
@@ -164,10 +185,11 @@
 "use strict";
 (async function () {
   // ---------- data ----------
-  const [meta, samples, llBuf] = await Promise.all([
+  const [meta, samples, llBuf, places] = await Promise.all([
     fetch("data/meta.json").then(r => r.json()),
     fetch("data/samples.json").then(r => r.json()),
     fetch("data/loglik.bin").then(r => r.arrayBuffer()),
+    fetch("data/places.json").then(r => r.json()),
   ]);
   // samples.json rows: [gid, group, locality, country, region, lat, lon, date, pc1..pc5, fold]
   const S = { gid: 0, group: 1, loc: 2, country: 3, lat: 5, lon: 6, date: 7, pc: 8, fold: 13 };
@@ -534,7 +556,7 @@
         const p = state.alt, km = haversineKm(s[S.lat], s[S.lon], p.lat, p.lon);
         const coords = nameFor(p.lat, p.lon);
         const where = km < 25 ? `at its real findspot, ${esc(placeName(s))}`
-          : p.near ? `near ${esc(p.near)} (${coords}), ${fmt(km)} km from ${esc(here)}`
+          : p.near ? `${p.exact ? "at" : "near"} ${esc(p.near)} (${coords}), ${fmt(km)} km from ${esc(here)}`
           : p.preset ? `in ${esc(p.name)} (${coords}), ${fmt(km)} km from ${esc(here)}`
           : `at ${coords}, ${fmt(km)} km from ${esc(here)}`;
         const lead = km < 25 ? `Back ${where}` : `Pretend it was found ${where}`;
@@ -560,29 +582,80 @@
     if (e.key === "ArrowRight") setStep(state.step + 1);
     if (e.key === "ArrowLeft") setStep(state.step - 1);
   });
-  // "Move the pin to" dropdown: preset places, the real findspot, and "elsewhere" once the pin is dragged
-  const placeSel = document.getElementById("placeSel");
-  function placeOptions() {
+  // "Move the pin to": a searchable menu over preset places, towns and regions, and the dataset's findspots
+  const placeQ = document.getElementById("placeQ"), placeList = document.getElementById("placeList");
+  const findspots = (() => {   // one entry per named findspot
+    const seen = new Map();
+    for (const s of samples) {
+      const name = (s[S.loc] || "").split("(")[0].replace(/-/g, " ").trim();
+      if (!name) continue;
+      const key = `${name}|${s[S.country]}`;
+      if (!seen.has(key)) seen.set(key, { name, country: s[S.country], lat: s[S.lat], lon: s[S.lon] });
+    }
+    return [...seen.values()];
+  })();
+  let menu = [], active = -1;
+  function suggestions(q) {
     const s = samples[state.i];
-    return [...PLACES, { name: shortPlace(s), lat: s[S.lat], lon: s[S.lon], home: true }];
+    const home = { name: shortPlace(s), sub: "where it was found", lat: s[S.lat], lon: s[S.lon], home: true };
+    if (!q) return [{ group: "Places" }, home, ...PLACES.map(p => ({ ...p, sub: "" }))];
+    const norm = v => v.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const nq = norm(q), score = name => {
+      const n = norm(name);
+      return n.startsWith(nq) ? 0 : n.split(/[\s,]+/).some(w => w.startsWith(nq)) ? 1 : n.includes(nq) ? 2 : -1;
+    };
+    const rank = (list, sub) => list.map(p => ({ p, k: score(p.name) })).filter(x => x.k >= 0)
+      .sort((a, b) => a.k - b.k || a.p.name.localeCompare(b.p.name)).map(x => sub(x.p));
+    const towns = rank(places.map(([name, country, lat, lon]) => ({ name, country, lat, lon })), p => ({ ...p, sub: p.country })).slice(0, 8);
+    const sites = rank(findspots, p => ({ ...p, sub: p.country, site: true })).slice(0, 8);
+    return [
+      ...(towns.length ? [{ group: "Towns and regions" }, ...towns] : []),
+      ...(sites.length ? [{ group: "Findspots of dated genomes" }, ...sites] : []),
+    ];
   }
-  function drawPlaceLinks() {
-    placeSel.replaceChildren();
-    placeOptions().forEach((p, k) => placeSel.append(new Option(p.home ? `${p.name} (where it was found)` : p.name, String(k))));
-    placeSel.append(new Option("Elsewhere (moved on the map)", "map"));
-    placeSel.lastChild.disabled = true;
-    syncPlaceSel();
+  function openMenu() {
+    menu = suggestions(placeQ.value.trim());
+    active = menu.findIndex(m => !m.group);
+    placeList.innerHTML = menu.length
+      ? menu.map((m, k) => m.group ? `<li class="group" role="presentation">${esc(m.group)}</li>`
+          : `<li role="option" data-k="${k}" aria-selected="${k === active}">${esc(m.name)}<span class="kind">${esc(m.sub || "")}</span></li>`).join("")
+      : `<li class="group" role="presentation">No place matches. Click on the map instead.</li>`;
+    placeList.hidden = false;
+    placeQ.setAttribute("aria-expanded", "true");
   }
-  function syncPlaceSel() {
-    const a = state.alt;
-    const opts = placeOptions(), same = p => a && Math.abs(clampLat(p.lat) - a.lat) < 0.01 && Math.abs(clampLon(p.lon) - a.lon) < 0.01;
-    const k = same(opts[opts.length - 1]) ? opts.length - 1 : opts.findIndex(same);   // the real findspot wins over a nearby preset
-    placeSel.value = k >= 0 ? String(k) : "map";
+  function closeMenu() { placeList.hidden = true; placeQ.setAttribute("aria-expanded", "false"); syncPlaceSel(); }
+  function highlight(k) {
+    active = k;
+    placeList.querySelectorAll("[data-k]").forEach(li => li.setAttribute("aria-selected", +li.dataset.k === k));
+    placeList.querySelector(`[data-k="${k}"]`)?.scrollIntoView({ block: "nearest" });
   }
-  placeSel.addEventListener("change", () => {
-    const p = placeOptions()[+placeSel.value];
-    if (p) moveTo({ name: p.name, lat: clampLat(p.lat), lon: clampLon(p.lon), preset: true });
+  function pick(m) {
+    if (!m || m.group) return;
+    placeQ.blur();
+    placeList.hidden = true;
+    moveTo({ name: m.name, lat: clampLat(m.lat), lon: clampLon(m.lon), preset: !m.site,
+             ...(m.site ? { near: `${m.name}, ${m.country}`, exact: true } : {}) });
+  }
+  placeQ.addEventListener("focus", () => { placeQ.value = ""; openMenu(); });   // start from the full list
+  placeQ.addEventListener("input", openMenu);
+  placeQ.addEventListener("blur", () => setTimeout(closeMenu, 150));
+  placeQ.addEventListener("keydown", e => {
+    const opts = menu.map((m, k) => m.group ? -1 : k).filter(k => k >= 0);
+    const at = opts.indexOf(active);
+    if (e.key === "ArrowDown") { e.preventDefault(); highlight(opts[Math.min(at + 1, opts.length - 1)]); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); highlight(opts[Math.max(at - 1, 0)]); }
+    else if (e.key === "Enter") { e.preventDefault(); pick(menu[active]); }
+    else if (e.key === "Escape") { placeQ.blur(); }
   });
+  placeList.addEventListener("mousedown", e => { const li = e.target.closest("[data-k]"); if (li) { e.preventDefault(); pick(menu[+li.dataset.k]); } });
+  function drawPlaceLinks() { syncPlaceSel(); }
+  function syncPlaceSel() {   // show the current pin's place in the box when it is not being edited
+    if (document.activeElement === placeQ) return;
+    const a = state.alt, s = samples[state.i];
+    if (!a) { placeQ.value = ""; return; }
+    const home = Math.abs(a.lat - clampLat(s[S.lat])) < 0.01 && Math.abs(a.lon - clampLon(s[S.lon])) < 0.01;
+    placeQ.value = home ? `${shortPlace(s)} (where it was found)` : a.near && !a.exact ? `near ${a.name}` : a.name;
+  }
 
   function setStep(n) {
     const next = Math.min(5, Math.max(1, n));
