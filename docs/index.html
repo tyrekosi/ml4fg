@@ -113,6 +113,17 @@
   section.admix { margin-top: 48px; }
   section.admix h2 { font-size: 20px; margin: 0 0 12px; }
   #admixSvg { display: block; width: 100%; height: auto; font-family: Arial, Helvetica, sans-serif; }
+  section.near { margin-top: 48px; }
+  section.near h2 { font-size: 20px; margin: 0 0 12px; }
+  .near-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
+  .near-cols h3 { font-size: 14.5px; margin: 0 0 6px; }
+  .near-cols table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  .near-cols td { border-bottom: 1px solid var(--rule); padding: 5px 8px 5px 0; vertical-align: top; }
+  .near-cols td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--grey); }
+  .near-cols tr[data-i] { cursor: pointer; }
+  .near-cols tr[data-i]:hover td { background: #f5f5f5; }
+  .misfit { margin: 14px 0 0; font-size: 14px; }
+  @media (max-width: 700px) { .near-cols { grid-template-columns: 1fr; } }
   section.pca { margin-top: 48px; }
   section.pca h2 { font-size: 20px; margin: 0 0 12px; }
   .panels { display: grid; grid-template-columns: 26px repeat(5, minmax(0, 1fr)); gap: 10px; align-items: end; }
@@ -216,6 +227,15 @@
     <svg id="admixSvg" role="img" aria-label="Ancestry proportions for this genome under each model"></svg>
   </section>
 
+  <section class="near" aria-labelledby="nearTitle">
+    <h2 id="nearTitle">Closest genomes (PC1–5)</h2>
+    <div class="near-cols">
+      <div><h3>Radiocarbon-dated</h3><table><tbody id="nearAnc"></tbody></table></div>
+      <div><h3>Present-day populations</h3><table><tbody id="nearMod"></tbody></table></div>
+    </div>
+    <p class="misfit" id="misfit"></p>
+  </section>
+
   <section class="pca" aria-labelledby="pcaTitle">
     <h2 id="pcaTitle">Ancestry space</h2>
     <div class="panels" id="panels"><div class="ylab">PC2</div></div>
@@ -262,6 +282,7 @@
     fetch("data/places.json").then(r => r.json()),
     fetch("data/pca.json").then(r => r.json()),
   ]);
+  const moderns = await fetch("data/moderns.json").then(r => r.ok ? r.json() : []).catch(() => []);
   const admix = await fetch("data/admixture.json").then(r => r.ok ? r.json() : null).catch(() => null);
   // samples.json rows: [gid, group, locality, country, region, lat, lon, date, pc1..pc5, fold]
   const S = { gid: 0, group: 1, loc: 2, country: 3, lat: 5, lon: 6, date: 7, pc: 8, fold: 13 };
@@ -1122,6 +1143,48 @@
     sec.hidden = rows.length === 0;
   }
 
+  // ---------- closest genomes in PC1-5, and misfit against the held-out field at findspot + 14C date ----------
+  const pcDist = (a, b) => { let d = 0; for (let k = 0; k < nPC; k++) d += (a[k] - b[k]) ** 2; return Math.sqrt(d); };
+  async function drawNear() {
+    const s = samples[state.i], v = s.slice(S.pc, S.pc + nPC);
+    const anc = [];
+    samples.forEach((r, i) => { if (i !== state.i && !isExtra(r)) anc.push([pcDist(v, r.slice(S.pc, S.pc + nPC)), i]); });
+    anc.sort((a, b) => a[0] - b[0]);
+    document.getElementById("nearAnc").innerHTML = anc.slice(0, 6).map(([d, i]) => {
+      const r = samples[i];
+      return `<tr data-i="${i}" tabindex="0"><td>${esc(r[S.group])}<br><span class="aside">${esc(r[S.loc] || r[S.country])}</span></td>` +
+             `<td class="num">${fmt(r[S.date])} BP</td><td class="num">${d.toFixed(1)}</td></tr>`;
+    }).join("");
+    const mod = moderns.map(m => [pcDist(v, m.slice(2)), m]).sort((a, b) => a[0] - b[0]).slice(0, 6);
+    document.getElementById("nearMod").innerHTML = mod.map(([d, m]) =>
+      `<tr><td>${esc(m[0].replace(/[._]/g, " "))}</td><td class="num">n = ${m[1]}</td><td class="num">${d.toFixed(1)}</td></tr>`).join("");
+    const mf = document.getElementById("misfit");
+    if (isExtra(s)) { mf.textContent = ""; return; }
+    const F = await loadField(s[S.fold]);
+    if (samples[state.i] !== s) return;
+    const fi = s[S.lat] - lat0, fj = s[S.lon] - lon0, u = (s[S.date] - meta.t[0]) / tStep;
+    if (fi < 0 || fi > nLat - 1 || fj < 0 || fj > nLon - 1) { mf.textContent = ""; return; }
+    const i0 = Math.min(Math.floor(fi), nLat - 2), j0 = Math.min(Math.floor(fj), nLon - 2), t0 = Math.min(Math.floor(u), nT - 2);
+    const wi = fi - i0, wj = fj - j0, wt = u - t0;
+    let chi = 0;
+    for (let k = 0; k < nPC; k++) {
+      let mu = 0, sd = 0;
+      for (const [di, a] of [[0, 1 - wi], [1, wi]]) for (const [dj, b] of [[0, 1 - wj], [1, wj]]) for (const [dt, c] of [[0, 1 - wt], [1, wt]]) {
+        const idx = (((i0 + di) * nLon + j0 + dj) * nT + t0 + dt) * nPC + k, w = a * b * c;
+        mu += w * (F.mq[0] + F.mq[1] * (F.mean[idx] + 32767));
+        sd += w * (F.sq[0] + F.sq[1] * (F.sd[idx] + 32767));
+      }
+      chi += ((v[k] - mu) / Math.max(1e-3, sd)) ** 2;
+    }
+    mf.innerHTML = `Misfit at its findspot and ¹⁴C date: <b>χ²₅ = ${chi.toFixed(1)}</b> ` +
+      `<span class="aside">(median 2.5 for dated genomes, 8.6 for AADR-labelled outliers; above 15.1 is p &lt; 0.01)</span>`;
+  }
+  for (const id of ["nearAnc"]) {
+    const el = document.getElementById(id);
+    el.addEventListener("click", e => { const tr = e.target.closest("tr[data-i]"); if (tr) choose(+tr.dataset.i); });
+    el.addEventListener("keydown", e => { const tr = e.target.closest("tr[data-i]"); if (tr && e.key === "Enter") choose(+tr.dataset.i); });
+  }
+
   // ---------- render ----------
   function render() {
     document.getElementById("title").textContent = TITLES[state.step - 1];
@@ -1134,7 +1197,7 @@
     [...stepsEl.children].forEach((b, k) => b.setAttribute("aria-current", k + 1 === state.step ? "step" : "false"));
     drawFigure();
     drawPCA();
-    if (whereGenome !== state.i) { whereGenome = state.i; updateWhere(true); drawAdmix(); }
+    if (whereGenome !== state.i) { whereGenome = state.i; updateWhere(true); drawAdmix(); drawNear(); }
     const h = new URLSearchParams({ step: state.step, genome: samples[state.i][S.gid] });
     if (state.step === 5 && state.alt) h.set("at", `${state.alt.lat.toFixed(2)},${state.alt.lon.toFixed(2)}`);
     history.replaceState(null, "", "#" + h.toString());

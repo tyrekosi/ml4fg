@@ -169,6 +169,12 @@ def main() -> None:
                      *[round(float(v), 3) for v in e["pcs"]], N_FOLDS])
     (out_dir / "samples.json").write_text(json.dumps(rows, separators=(",", ":")))
 
+    # Present-day populations (the PCA basis panel) as 5-PC centroids, for the nearest-neighbour list
+    mod = samples[(samples["set"] == "modern") & ~samples["group"].fillna("").str.contains("QCremove|Ignore|outlier|contam", case=False)]
+    cen = mod.groupby("group")[list(GP_FEATS)].agg(["mean"]).droplevel(1, axis=1).join(mod.groupby("group").size().rename("n"))
+    moderns = [[g, int(r.n), *[round(float(r[f]), 3) for f in GP_FEATS]] for g, r in cen.iterrows() if r.n >= 3]
+    (out_dir / "moderns.json").write_text(json.dumps(moderns, separators=(",", ":"), ensure_ascii=False))
+
     from admixture import build as build_admixture   # NNLS splits + accepted qpAdm models
     n_fit = build_admixture(dr, out_dir, {e["gid"] for e in extras})
     print(f"admixture.json: qpAdm fits for {n_fit} genomes/groups", flush=True)
