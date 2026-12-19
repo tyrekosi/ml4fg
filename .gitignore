@@ -12,6 +12,7 @@ build/
 
 # Raw / large data (see data/README.md to fetch)
 data/aadr/
+data/aadr
 data/external/
 data/qpadm/
 

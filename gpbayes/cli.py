@@ -60,6 +60,7 @@ STUDIES_FULL = STUDIES_FAST + [
 
 STUDIES_RAW = [
     ("outliers", ["studies/outliers/run.py"]),
+    ("qpadm", ["studies/qpadm/run.py"]),   # analysis only; needs R + admixtools
 ]
 
 
