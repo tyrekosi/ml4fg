@@ -116,9 +116,8 @@
   .timeline .marks button.true { color: var(--pin); }
   .whereFoot {
     max-width: 860px; margin-top: 10px; padding-left: 40px; padding-right: 78px;
-    display: flex; gap: 20px; align-items: flex-start; justify-content: space-between;
+    display: flex; justify-content: flex-end;
   }
-  .whereFoot .note { margin: 0; font-size: 13px; color: var(--grey); max-width: 46em; }
   .seg { display: flex; border: 1px solid var(--rule); border-radius: 4px; overflow: hidden; flex: none; }
   .seg button {
     background: #fff; border: 0; border-left: 1px solid var(--rule); padding: 5px 11px;
@@ -245,7 +244,6 @@
       <div class="marks" id="whereMarks"></div>
     </div>
     <div class="whereFoot">
-      <p class="note" id="whereNote"></p>
       <div class="seg" id="fieldSel" role="radiogroup" aria-label="Ancestry field" hidden>
         <button type="button" data-v="gp" class="on" role="radio" aria-checked="true">GP-Bayes</button>
         <button type="button" data-v="mobest" role="radio" aria-checked="false">mobest 1.0.0</button>
@@ -987,7 +985,7 @@
   // ---------- where this ancestry fits: p(place | ancestry, date) over the map, from the genome's held-out field ----------
   // Cells more than 250 km from every findspot are left blank: the field has no data behind them.
   const whereCv = document.getElementById("whereMap"), whereT = document.getElementById("whereT");
-  const whereMarks = document.getElementById("whereMarks"), whereNote = document.getElementById("whereNote");
+  const whereMarks = document.getElementById("whereMarks");
   const T_MAX = 10000;
   const toBP = () => T_MAX - +whereT.value;                 // slider runs left (oldest) to right (present)
   const setBP = bp => { whereT.value = String(T_MAX - Math.round(bp / 250) * 250); };
@@ -1022,9 +1020,6 @@
       };
       if (!isExtra(s)) add("¹⁴C date", s[S.date], "true");
       add("estimate", r.med, "");
-      whereNote.textContent = isExtra(s)
-        ? "Drag to ask where this ancestry would fit at any date. Dashed line: the smallest region holding half the probability."
-        : "Drag to ask where this ancestry would fit at any date; the marks jump to this genome's own dates. Dashed line: the smallest region holding half the probability.";
     }
     const key = `${whichField()}:${s[S.fold]}`;
     if (whereFold !== key) {
