@@ -54,9 +54,9 @@ def main() -> None:
     G = len(grid)
     exact = np.fromfile(DOCS_DIR / "data" / "loglik.bin", dtype="<i2").reshape(len(S), G) / 32767.0 * meta["loglik_floor"]
     out, out_exact = [], []
-    for k in range(len(meta["folds"])):
+    for k in sorted(S.fold[S.date.notna()].unique()):   # dated genomes only; extra genomes have no date to check
         mean, sd = load_fold(meta, k)
-        train = S.loc[S.fold != k, ["lat", "lon", "date"]].values.astype(float)
+        train = S.loc[(S.fold != k) & S.date.notna(), ["lat", "lon", "date"]].values.astype(float)
         for idx, r in S[S.fold == k].iterrows():
             fi, fj = r.lat - lat0, r.lon - lon0
             i0, j0 = min(int(fi), mean.shape[0] - 2), min(int(fj), mean.shape[1] - 2)

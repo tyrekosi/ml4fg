@@ -8,7 +8,9 @@ Writes:
   docs/data/meta.json            grid axes, per-fold quantization, prior settings, featured genomes, findspots
   docs/data/field_fold{k}.bin    packed little-endian Int16 [mean, sd] for fold k
   docs/data/loglik.bin           Int16 exact held-out log-likelihood at each true findspot (4,238 x 201 dates)
-  docs/data/samples.json         compact array of all 4,238 directly dated individuals, with site fold
+  docs/data/pca.json             present-day PC1/PC2, axis limits, per-period densest-half outlines (ancestry panels)
+  docs/data/samples.json         compact array of all 4,238 directly dated individuals, with site fold,
+                                 then any genomes from interface/extra_genomes.json (date null, fold 5)
 """
 from __future__ import annotations
 
@@ -17,12 +19,48 @@ import numpy as np
 import pandas as pd
 
 from gpbayes.config import GP_FEATS, GRID, PRIOR_BW_KM, PRIOR_BW_T, PRIOR_FLOOR
-from gpbayes.paths import DOCS_DIR, WEB_RESULTS_DIR
+from gpbayes.paths import DOCS_DIR, ROOT, WEB_RESULTS_DIR
 from gpbayes.splits import N_FOLDS, attach_folds
+
+# Ancestry-space panels: same periods, axis limits and densest-half outlines as figures/fig02_pca_periods.py
+PCA_PERIODS = [
+    ("Mesolithic", 8000, 10_001),
+    ("Neolithic", 5000, 8000),
+    ("Steppe transition", 4000, 5000),
+    ("Bronze & Iron Age", 2000, 4000),
+    ("Historical", 0, 2000),
+]
+
+
+def _pca_panels(dr: pd.DataFrame, modern: pd.DataFrame) -> dict:
+    """PC1/PC2 for present-day genomes, shared axis limits, and the outline of the densest half of each period."""
+    import contourpy
+    from scipy.stats import gaussian_kde
+
+    xl = (dr.PC1.quantile(0.002) - 5, dr.PC1.quantile(0.998) + 5)
+    yl = (dr.PC2.quantile(0.002) - 5, dr.PC2.quantile(0.998) + 5)
+    yb = (yl[0], dr.PC2.max() + 6)
+    gx, gy = np.mgrid[xl[0]:xl[1]:200j, yl[0]:yl[1]:200j]
+    G = np.vstack([gx.ravel(), gy.ravel()])
+    periods = []
+    for name, lo, hi in PCA_PERIODS:
+        pts = dr.loc[(dr.date >= lo) & (dr.date < hi), ["PC1", "PC2"]].values
+        kde = gaussian_kde(pts.T, bw_method=0.35)
+        level = np.quantile(kde(pts.T), 0.5)
+        lines = contourpy.contour_generator(gx, gy, kde(G).reshape(gx.shape)).lines(level)
+        periods.append(dict(name=name, lo=lo, hi=hi, n=len(pts),
+                            outline=[np.round(l, 1).tolist() for l in lines if len(l) > 2]))
+    return dict(
+        xlim=[round(float(v), 1) for v in xl], ylim=[round(float(v), 1) for v in yb],
+        periods=periods,
+        modern=np.round(modern[["PC1", "PC2"]].values, 1).tolist(),
+    )
+
 
 LL_FLOOR = 80.0  # log-likelihood units below each genome's best date; exp(-80) is zero for display and summaries
 
 # Genomes offered as starting points: (id, short name, findspot label, second place for step 5).
+# Chosen to cover every period and the regions the model treats differently, misses as well as hits.
 FEATURED = [
     ("I22232.AG", "Punic Motya", "Motya, Sicily", ("Prague", 50.08, 14.42)),
     ("VERT031.SG", "Trypillia", "Verteba Cave, Ukraine", ("Sicily", 37.54, 12.26)),
@@ -30,7 +68,20 @@ FEATURED = [
     ("Asp6.SG", "LBK farmer", "Asparn, Austria", ("Britain", 52.17, 0.11)),
     ("I6729.SG", "Yamnaya herder", "Samara, Russia", ("Prague", 50.08, 14.42)),
     ("I3255.SG", "Bell Beaker", "England", ("Iberia", 40.0, -4.0)),
+    ("Iceman.SG", "Ötzi the Iceman", "Ötztal Alps, Italy", ("Britain", 52.17, 0.11)),
+    ("KK1.SG", "Caucasus hunter-gatherer", "Kotias Klde, Georgia", ("Prague", 50.08, 14.42)),
+    ("WC1.SG", "Zagros early farmer", "Wezmeh Cave, Iran", ("Iberia", 40.0, -4.0)),
+    ("KFH2.AG", "Levant Neolithic", "Kefar HaHoresh, Israel", ("Scandinavia", 59.5, 15.0)),
+    ("ETM012.AG", "Early Bronze Age Ebla", "Tell Mardikh, Syria", ("Britain", 52.17, 0.11)),
+    ("I11794.AG", "Phoenician", "Akhziv, Israel", ("Sicily", 37.54, 12.26)),
+    ("SI-53.SG", "Medieval Sidon", "Sidon, Lebanon", ("Scandinavia", 59.5, 15.0)),
+    ("oub002.SG", "North African forager", "Ifri Ouberrid, Morocco", ("Iberia", 40.0, -4.0)),
+    ("VK483.SG", "Viking", "Salme, Estonia", ("Sicily", 37.54, 12.26)),
+    ("Hum2.SG", "Norwegian hunter-gatherer", "Hummervikholmen, Norway", ("Anatolia", 38.5, 33.0)),
+    ("I1633.SG", "Kura-Araxes", "Kalavan, Armenia", ("the steppe", 50.0, 45.0)),
+    ("SZ43.SG", "Lombard-era", "Szólád, Hungary", ("Iberia", 40.0, -4.0)),
 ]
+EXTRA_PATH = ROOT / "interface" / "extra_genomes.json"   # genomes never in training (e.g. a consumer genome)
 
 
 def _quantize_i16(arr: np.ndarray) -> tuple[np.ndarray, float, float]:
@@ -52,7 +103,7 @@ def main() -> None:
     # One held-out field per site fold (interface/export_fields.py). Each is packed as Int16
     # [mean, sd] with its own quantization range; the page loads only the fold it needs.
     folds, loglik = [], {}
-    for k in range(N_FOLDS):
+    for k in range(N_FOLDS + 1):   # fold N_FOLDS: fit on all dated genomes, for extra genomes only
         z = np.load(WEB_RESULTS_DIR / f"field_fold{k}.npz", allow_pickle=True)
         loglik.update(zip(z["gid"], z["loglik"]))
         lat, lon, t = (z[a].astype(float) for a in ("lat", "lon", "t"))
@@ -66,7 +117,8 @@ def main() -> None:
 
     # Exact held-out log-likelihood at each true findspot on the 50-year grid, in samples.json order:
     # shifted so each row's maximum is 0, clipped at -LL_FLOOR, packed as Int16.
-    ll = np.stack([loglik[g] for g in dr.gid]).astype(np.float64)
+    extras = json.loads(EXTRA_PATH.read_text()) if EXTRA_PATH.exists() else []
+    ll = np.stack([loglik[g] for g in list(dr.gid) + [e["gid"] for e in extras]]).astype(np.float64)
     ll = np.clip(ll - ll.max(1, keepdims=True), -LL_FLOOR, 0.0)
     q_ll = np.round(ll / LL_FLOOR * 32767.0).astype("<i2")
     (out_dir / "loglik.bin").write_bytes(q_ll.tobytes())
@@ -88,6 +140,9 @@ def main() -> None:
         featured=[
             {"gid": g, "name": name, "place": place, "alt": {"name": a[0], "lat": a[1], "lon": a[2]}}
             for g, name, place, a in FEATURED if g in set(dr.gid)
+        ] + [
+            {"gid": e["gid"], "name": e["name"], "place": e["place"], "short": e.get("short", ""), "note": e.get("note", ""), "alt": e["alt"]}
+            for e in extras
         ],
         sites=sites_xy,
     )
@@ -108,12 +163,18 @@ def main() -> None:
             *[round(float(getattr(r, f)), 3) for f in GP_FEATS],
             int(r.site_fold),
         ])
+    for e in extras:   # no radiocarbon date; fold N_FOLDS = the field fit on all dated genomes
+        rows.append([e["gid"], e["name"], e["place"], "", "", e["lat"], e["lon"], None,
+                     *[round(float(v), 3) for v in e["pcs"]], N_FOLDS])
     (out_dir / "samples.json").write_text(json.dumps(rows, separators=(",", ":")))
 
     stale = out_dir / "field.bin"  # full-data field from earlier builds: not held out, no longer used
     if stale.exists():
         stale.unlink()
-    sz_bin = sum((out_dir / f"field_fold{k}.bin").stat().st_size for k in range(N_FOLDS)) / 1e6
+    pca = _pca_panels(dr, samples[samples["set"] == "modern"])
+    (out_dir / "pca.json").write_text(json.dumps(pca, separators=(",", ":")))
+
+    sz_bin = sum((out_dir / f"field_fold{k}.bin").stat().st_size for k in range(N_FOLDS + 1)) / 1e6
     sz_smp = (out_dir / "samples.json").stat().st_size / 1e6
     print(f"built static explorer data in {out_dir}: field_fold*.bin={sz_bin:.2f} MB, samples.json={sz_smp:.2f} MB ({len(rows)} samples)")
 

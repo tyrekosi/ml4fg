@@ -93,6 +93,24 @@
   .combo li[aria-selected="true"] { background: #eaf1f8; }
   .places[hidden] { display: none; }
 
+  section.pca { margin-top: 48px; }
+  section.pca h2 { font-size: 20px; margin: 0 0 12px; }
+  .panels { display: grid; grid-template-columns: 26px repeat(5, minmax(0, 1fr)); gap: 10px; align-items: end; }
+  .panels figure { margin: 0; }
+  .panels figcaption { text-align: center; font-size: 14px; line-height: 1.3; margin-bottom: 4px; }
+  .panels figcaption span { display: block; color: var(--grey); font-size: 12.5px; }
+  .panels canvas { display: block; width: 100%; aspect-ratio: 1 / 1.05; }
+  .panels .ylab { writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; color: #333; font-size: 13px; align-self: center; }
+  .pca-x { text-align: center; color: #333; font-size: 13px; margin: 4px 0 0 36px; }
+  .pca-key { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: #333; margin: 10px 0 0; }
+  .pca-key i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
+  .pca-key i.line { width: 16px; height: 0; border-radius: 0; border-top: 2px solid #000; vertical-align: 3px; }
+  .pca-hover { min-height: 1.5em; font-size: 13.5px; color: var(--grey); margin: 6px 0 0; }
+  @media (max-width: 700px) {
+    .panels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .panels .ylab { display: none; }
+    .pca-x { margin-left: 0; }
+  }
   section.more { margin-top: 48px; }
   section.more h2 { font-size: 20px; margin: 0 0 12px; }
 
@@ -135,7 +153,7 @@
   </header>
 
   <div class="slide-head">
-    <h1 id="title">Found here. When did they live?</h1>
+    <h1 id="title">When did they live?</h1>
     <span class="count" id="count">1/5</span>
   </div>
 
@@ -158,6 +176,19 @@
       <button id="next" type="button" class="next">Next</button>
     </div>
   </div>
+
+  <section class="pca" aria-labelledby="pcaTitle">
+    <h2 id="pcaTitle">Ancestry space</h2>
+    <div class="panels" id="panels"><div class="ylab">PC2</div></div>
+    <div class="pca-x">PC1</div>
+    <p class="pca-key">
+      <span><i style="background:#d6d5cf"></i>present-day</span>
+      <span><i style="background:#1f77b4"></i>radiocarbon-dated</span>
+      <span><i class="line"></i>densest half</span>
+      <span><i style="background:var(--pin)"></i>this genome</span>
+    </p>
+    <p class="pca-hover" id="pcaHover" aria-live="polite"></p>
+  </section>
 
   <section class="more">
     <h2>Try another genome</h2>
@@ -185,11 +216,12 @@
 "use strict";
 (async function () {
   // ---------- data ----------
-  const [meta, samples, llBuf, places] = await Promise.all([
+  const [meta, samples, llBuf, places, pca] = await Promise.all([
     fetch("data/meta.json").then(r => r.json()),
     fetch("data/samples.json").then(r => r.json()),
     fetch("data/loglik.bin").then(r => r.arrayBuffer()),
     fetch("data/places.json").then(r => r.json()),
+    fetch("data/pca.json").then(r => r.json()),
   ]);
   // samples.json rows: [gid, group, locality, country, region, lat, lon, date, pc1..pc5, fold]
   const S = { gid: 0, group: 1, loc: 2, country: 3, lat: 5, lon: 6, date: 7, pc: 8, fold: 13 };
@@ -207,7 +239,7 @@
     const p = new Float64Array(G);
     const cl = Math.cos(lat * RAD);
     for (const s of samples) {
-      if (s[S.fold] === fold) continue;
+      if (s[S.fold] === fold || s[S.date] == null) continue;   // extra genomes have no date
       const dla = (s[S.lat] - lat) * RAD, dlo = (s[S.lon] - lon) * RAD;
       const a = Math.sin(dla / 2) ** 2 + cl * Math.cos(s[S.lat] * RAD) * Math.sin(dlo / 2) ** 2;
       const km = 12742 * Math.asin(Math.sqrt(Math.min(1, Math.max(0, a))));
@@ -322,7 +354,10 @@
     const loc = (s[S.loc] || "").split("(")[0].replace(/-/g, " ").trim();
     return loc ? `${loc}, ${s[S.country]}` : s[S.country];
   }
-  const shortPlace = s => placeName(s).split(",")[0];
+  const featuredOf = s => featured.find(x => x.gid === s[S.gid]);
+  const isExtra = s => s[S.date] == null;   // never in training, no radiocarbon date (e.g. a present-day genome)
+  const shortPlace = s => featuredOf(s)?.short || placeName(s).split(",")[0];
+  const homeLabel = s => isExtra(s) ? "starting point" : "where it was found";
   function genomeName(s) {
     const f = featured.find(x => x.gid === s[S.gid]);
     return f ? f.name : s[S.group].replace(/_/g, " ");
@@ -330,7 +365,7 @@
 
   // ---------- state ----------
   const TITLES = [
-    "Found here. When did they live?",
+    "When did they live?",
     "How well each date explains the genome",
     "What dates are common near here",
     "Posterior: median + 90% interval vs true date",
@@ -431,7 +466,9 @@
 
   function drawFigure() {
     const s = samples[state.i], r = findspot(state.i), step = state.step;
-    const alt = step === 5 ? state.altResult : null;
+    // pin back on the genome's own findspot: draw it like steps 1-4 (no ring, no dashed overlay tracing the solid curves)
+    const atHome = state.alt && Math.abs(state.alt.lat - clampLat(s[S.lat])) < 0.01 && Math.abs(state.alt.lon - clampLon(s[S.lon])) < 0.01;
+    const alt = step === 5 && !atHome ? state.altResult : null;
     svg.setAttribute("viewBox", `0 0 ${L.W} ${L.H}`);
     svg.replaceChildren();
 
@@ -450,7 +487,7 @@
       m.append(el("text", { x: right ? x + 24 : x - 24, y: y + 9, "text-anchor": right ? "start" : "end",
         fill: color, "font-size": L.small, "font-weight": bold ? 700 : 400, class: "halo" }, t));
     };
-    if (step === 5 && state.alt) {
+    if (step === 5 && state.alt && !atHome) {
       const px = mx(state.alt.lon), py = my(state.alt.lat);
       m.append(el("circle", { cx: ox, cy: oy, r: 14, fill: "none", stroke: "#737373", "stroke-width": 4 }));
       m.append(el("circle", { cx: px, cy: py, r: 14, fill: "var(--pin)" }));
@@ -501,7 +538,11 @@
         g.append(el("path", { d: pathFor(alt.post, P.base, P.curve, peak), fill: "none", stroke: "var(--post)", "stroke-width": 5, "stroke-dasharray": "16 11" }));
         let top = 0;
         for (let k = 1; k < G; k++) if (alt.post[k] > alt.post[top]) top = k;
-        const ax = Math.min(L.x1 - 90, Math.max(L.x0 + 90, xOf(GRID[top])));
+        let ax = Math.min(L.x1 - 90, Math.max(L.x0 + 90, xOf(GRID[top])));
+        if (!isExtra(s) && Math.abs(ax - xOf(s[S.date])) < 90) {   // keep clear of the true-date line
+          const tdx = xOf(s[S.date]);
+          ax = ax <= tdx ? Math.max(L.x0 + 90, tdx - 95) : Math.min(L.x1 - 90, tdx + 95);
+        }
         const ay = Math.max(P.bracket + 50, P.base - alt.post[top] / peak * P.curve - 46);
         g.append(el("text", { x: ax, y: ay, "text-anchor": "middle", fill: "var(--post)", "font-size": L.small, class: "halo" }, "if found"));
         g.append(el("text", { x: ax, y: ay + 30, "text-anchor": "middle", fill: "var(--post)", "font-size": L.small, class: "halo" }, `in ${state.alt.name}`));
@@ -510,15 +551,21 @@
       const xa = xOf(r.hi), xb = xOf(r.lo), by = P.bracket;
       g.append(el("line", { x1: xa + 4, x2: xb - 4, y1: by, y2: by, stroke: "var(--post)", "stroke-width": 3 }));
       g.append(el("path", { d: `M${xa + 16},${by - 10}L${xa + 2},${by}L${xa + 16},${by + 10}M${xb - 16},${by - 10}L${xb - 2},${by}L${xb - 16},${by + 10}`, fill: "none", stroke: "var(--post)", "stroke-width": 3 }));
-      const wideEnough = xb - xa > 190;   // otherwise put the label beside the bracket, away from the true-date line
-      g.append(el("text", { x: wideEnough ? (xa + xb) / 2 : xa - 12, y: wideEnough ? by - 16 : by + 9,
-        "text-anchor": wideEnough ? "middle" : "end", fill: "var(--post)", "font-size": L.small, class: "halo" }, "90% interval"));
-      // true date
-      const tx = xOf(s[S.date]);
-      g.append(el("line", { x1: tx, x2: tx, y1: by - 44, y2: P.base, stroke: "#111", "stroke-width": 4 }));
-      const right = tx < L.x1 - 150;
-      g.append(el("text", { x: tx + (right ? 12 : -12), y: by - 50 + 4, "text-anchor": right ? "start" : "end", "font-size": L.small, class: "halo" }, "true date"));
-      g.append(el("text", { x: tx + (right ? 12 : -12), y: by - 50 + 34, "text-anchor": right ? "start" : "end", "font-size": L.small, "font-weight": 700, class: "halo" }, fmt(s[S.date])));
+      // label above the bracket's middle, unless the bracket is short or the true-date line runs under the label;
+      // then beside the bracket, on whichever side has room
+      const mid = (xa + xb) / 2, tdx = isExtra(s) ? -1e9 : xOf(s[S.date]);
+      const above = xb - xa > 190 && Math.abs(tdx - mid) > 95;
+      const leftRoom = xa - L.x0 > 170;
+      g.append(el("text", { x: above ? mid : leftRoom ? xa - 12 : xb + 12, y: above ? by - 16 : by + 9,
+        "text-anchor": above ? "middle" : leftRoom ? "end" : "start", fill: "var(--post)", "font-size": L.small, class: "halo" }, "90% interval"));
+      // true date (none for extra genomes)
+      const tx = isExtra(s) ? -1e9 : xOf(s[S.date]);
+      if (!isExtra(s)) {
+        g.append(el("line", { x1: tx, x2: tx, y1: by - 44, y2: P.base, stroke: "#111", "stroke-width": 4 }));
+        const right = tx < L.x1 - 150;
+        g.append(el("text", { x: tx + (right ? 12 : -12), y: by - 50 + 4, "text-anchor": right ? "start" : "end", "font-size": L.small, class: "halo" }, "true date"));
+        g.append(el("text", { x: tx + (right ? 12 : -12), y: by - 50 + 34, "text-anchor": right ? "start" : "end", "font-size": L.small, "font-weight": 700, class: "halo" }, fmt(s[S.date])));
+      }
       // median
       const mdx = xOf(r.med);
       g.append(el("path", { d: `M${mdx},${P.base - 26}L${mdx - 15},${P.base}L${mdx + 15},${P.base}Z`, fill: "var(--post)", stroke: "#fff", "stroke-width": 3 }));
@@ -536,6 +583,10 @@
     const isMotya = s[S.gid] === "I22232.AG";
     switch (state.step) {
       case 1:
+        if (isExtra(s)) {
+          const f = featuredOf(s), note = f?.note ? f.note.charAt(0).toLowerCase() + f.note.slice(1) : "";
+          return `My own genome${note ? ` (${esc(note)})` : ""}. BP means years before present.`;
+        }
         return isMotya
           ? "Here's one real genome from Punic Motya in Sicily. We know where it was found; BP means years before present."
           : `Here's one real genome, ${esc(genomeName(s))} (${esc(s[S.gid])}), found at ${esc(placeName(s))}. We know where it was found; BP means years before present.`;
@@ -545,6 +596,8 @@
         return "The prior (which dates are common among dated genomes near here).";
       case 4: {
         const pk = peaks(r.post), inside = s[S.date] >= r.lo && s[S.date] <= r.hi;
+        if (isExtra(s)) return `Multiply and normalise to get the posterior. The median is ${fmt(r.med)} BP and the 90% interval runs from ${fmt(r.hi)} to ${fmt(r.lo)} BP. ` +
+          "There is no radiocarbon date to compare: this genome is from someone alive today.";
         const shape = pk.length > 1 ? `It has ${pk.length === 2 ? "two" : pk.length} peaks. ` : "";
         return `Multiply and normalise to get the posterior. ${shape}The median is ${fmt(r.med)} BP and the 90% interval runs from ${fmt(r.hi)} to ${fmt(r.lo)} BP. ` +
           `The radiocarbon date, ${fmt(s[S.date])} BP, is ${inside ? "inside" : "<strong>outside</strong>"} the interval` +
@@ -555,10 +608,11 @@
         if (!a) return "Reading the field at the new place…";
         const p = state.alt, km = haversineKm(s[S.lat], s[S.lon], p.lat, p.lon);
         const coords = nameFor(p.lat, p.lon);
-        const where = km < 25 ? `at its real findspot, ${esc(placeName(s))}`
-          : p.near ? `${p.exact ? "at" : "near"} ${esc(p.near)} (${coords}), ${fmt(km)} km from ${esc(here)}`
-          : p.preset ? `in ${esc(p.name)} (${coords}), ${fmt(km)} km from ${esc(here)}`
-          : `at ${coords}, ${fmt(km)} km from ${esc(here)}`;
+        const from = isExtra(s) ? "the starting point" : esc(here);
+        const where = km < 25 ? (isExtra(s) ? "at the starting point" : `at its real findspot, ${esc(placeName(s))}`)
+          : p.near ? `${p.exact ? "at" : "near"} ${esc(p.near)} (${coords}), ${fmt(km)} km from ${from}`
+          : p.preset ? `in ${esc(p.name)} (${coords}), ${fmt(km)} km from ${from}`
+          : `at ${coords}, ${fmt(km)} km from ${from}`;
         const lead = km < 25 ? `Back ${where}` : `Pretend it was found ${where}`;
         return `${lead}: median ${fmt(a.med)} BP, 90% interval ${fmt(a.hi)}–${fmt(a.lo)}.` +
           ` <span class="aside">Click or drag on the map to try anywhere else.</span>`;
@@ -597,7 +651,7 @@
   let menu = [], active = -1;
   function suggestions(q) {
     const s = samples[state.i];
-    const home = { name: shortPlace(s), sub: "where it was found", lat: s[S.lat], lon: s[S.lon], home: true };
+    const home = { name: shortPlace(s), sub: homeLabel(s), lat: s[S.lat], lon: s[S.lon], home: true };
     if (!q) return [{ group: "Places" }, home, ...PLACES.map(p => ({ ...p, sub: "" }))];
     const norm = v => v.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     const nq = norm(q), score = name => {
@@ -654,7 +708,7 @@
     const a = state.alt, s = samples[state.i];
     if (!a) { placeQ.value = ""; return; }
     const home = Math.abs(a.lat - clampLat(s[S.lat])) < 0.01 && Math.abs(a.lon - clampLon(s[S.lon])) < 0.01;
-    placeQ.value = home ? `${shortPlace(s)} (where it was found)` : a.near && !a.exact ? `near ${a.name}` : a.name;
+    placeQ.value = home ? `${shortPlace(s)} (${homeLabel(s)})` : a.near && !a.exact ? `near ${a.name}` : a.name;
   }
 
   function setStep(n) {
@@ -713,11 +767,12 @@
   // ---------- genome table ----------
   const rowsEl = document.getElementById("rows"), emptyEl = document.getElementById("empty"), qEl = document.getElementById("q");
   function rowHTML(i) {
-    const s = samples[i], r = findspot(i), inside = s[S.date] >= r.lo && s[S.date] <= r.hi;
+    const s = samples[i], r = findspot(i), inside = isExtra(s) || (s[S.date] >= r.lo && s[S.date] <= r.hi);
+    const sub = featuredOf(s)?.note || s[S.gid];
     return `<tr data-i="${i}" tabindex="0" aria-selected="${i === state.i}">` +
-      `<td>${esc(genomeName(s))}<div class="sub">${esc(s[S.gid])}</div></td>` +
+      `<td>${esc(genomeName(s))}<div class="sub">${esc(sub)}</div></td>` +
       `<td class="hide-narrow">${esc(placeName(s))}</td>` +
-      `<td class="num">${fmt(s[S.date])}</td>` +
+      `<td class="num">${isExtra(s) ? "living" : fmt(s[S.date])}</td>` +
       `<td class="num${inside ? "" : " miss"}">${fmt(r.med)} <span class="sub">(${fmt(r.hi)}–${fmt(r.lo)})</span></td></tr>`;
   }
   function drawTable() {
@@ -749,6 +804,87 @@
   rowsEl.addEventListener("keydown", e => { const tr = e.target.closest("tr[data-i]"); if (tr && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); choose(+tr.dataset.i); } });
   qEl.addEventListener("input", drawTable);
 
+  // ---------- ancestry space: PC1 vs PC2 by period (as the report's PCA figure) ----------
+  const panelsEl = document.getElementById("panels"), hoverEl = document.getElementById("pcaHover");
+  const periodOf = d => d == null ? -1 : pca.periods.findIndex(p => d >= p.lo && d < p.hi);   // undated: ring in every panel
+  const byPeriod = pca.periods.map(() => []);
+  samples.forEach((s, i) => { const k = periodOf(s[S.date]); if (k >= 0) byPeriod[k].push(i); });
+  const PAD = { l: 30, r: 6, t: 6, b: 22 };
+  const panels = pca.periods.map((p, k) => {
+    const fig = document.createElement("figure");
+    const range = p.hi > 10000 ? `>${fmt(p.lo)}` : p.lo === 0 ? `<${fmt(p.hi)}` : `${fmt(p.hi)}–${fmt(p.lo)}`;
+    fig.innerHTML = `<figcaption>${esc(p.name)}<span>${range} BP · n = ${fmt(p.n)}</span></figcaption><canvas></canvas>`;
+    panelsEl.append(fig);
+    const cv = fig.querySelector("canvas");
+    const panel = { k, cv, w: 0, h: 0 };
+    cv.addEventListener("pointermove", e => hoverPanel(panel, e));
+    cv.addEventListener("pointerleave", () => { hoverEl.textContent = ""; cv.style.cursor = ""; });
+    cv.addEventListener("click", e => { const i = nearestIn(panel, e); if (i >= 0) choose(i); });
+    return panel;
+  });
+  const px = (P, v) => PAD.l + (v - pca.xlim[0]) / (pca.xlim[1] - pca.xlim[0]) * (P.w - PAD.l - PAD.r);
+  const py = (P, v) => P.h - PAD.b - (v - pca.ylim[0]) / (pca.ylim[1] - pca.ylim[0]) * (P.h - PAD.t - PAD.b);
+  function drawPanel(P) {
+    const dpr = window.devicePixelRatio || 1, r = P.cv.getBoundingClientRect();
+    if (!r.width) return;
+    P.w = r.width; P.h = r.height;
+    P.cv.width = Math.round(r.width * dpr); P.cv.height = Math.round(r.height * dpr);
+    const g = P.cv.getContext("2d");
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, P.w, P.h);
+    g.save();
+    g.beginPath(); g.rect(PAD.l, PAD.t, P.w - PAD.l - PAD.r, P.h - PAD.t - PAD.b); g.clip();
+    g.fillStyle = "#d6d5cf";
+    for (const [x, y] of pca.modern) { g.beginPath(); g.arc(px(P, x), py(P, y), 1.1, 0, 6.2832); g.fill(); }
+    g.fillStyle = "rgba(31,119,180,0.75)";
+    for (const i of byPeriod[P.k]) { const s = samples[i]; g.beginPath(); g.arc(px(P, s[S.pc]), py(P, s[S.pc + 1]), 1.5, 0, 6.2832); g.fill(); }
+    g.strokeStyle = "#000"; g.lineWidth = 1.4;
+    for (const line of pca.periods[P.k].outline) {
+      g.beginPath();
+      line.forEach(([x, y], j) => j ? g.lineTo(px(P, x), py(P, y)) : g.moveTo(px(P, x), py(P, y)));
+      g.stroke();
+    }
+    // the chosen genome: filled in its own period's panel, a ring in the others
+    const s = samples[state.i], own = periodOf(s[S.date]) === P.k;
+    const cx = px(P, s[S.pc]), cy = py(P, s[S.pc + 1]);
+    g.beginPath(); g.arc(cx, cy, 5.5, 0, 6.2832);
+    if (own) { g.fillStyle = "#D62728"; g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 1.5; g.stroke(); }
+    else { g.strokeStyle = "#D62728"; g.lineWidth = 2; g.stroke(); }
+    g.restore();
+    // frame and ticks
+    g.strokeStyle = "#111"; g.lineWidth = 1;
+    g.strokeRect(PAD.l + 0.5, PAD.t + 0.5, P.w - PAD.l - PAD.r - 1, P.h - PAD.t - PAD.b - 1);
+    g.fillStyle = "#333"; g.font = "11px Arial, Helvetica, sans-serif";
+    g.textAlign = "center"; g.textBaseline = "top";
+    for (let v = -100; v <= pca.xlim[1]; v += 50) if (v >= pca.xlim[0]) {
+      g.fillText(String(v).replace("-", "−"), px(P, v), P.h - PAD.b + 5);
+      g.fillRect(Math.round(px(P, v)), P.h - PAD.b, 1, 3);
+    }
+    g.textAlign = "right"; g.textBaseline = "middle";
+    for (let v = -50; v <= pca.ylim[1]; v += 50) if (v >= pca.ylim[0]) {
+      if (P.k === 0 || panelsEl.clientWidth < 700) g.fillText(String(v).replace("-", "−"), PAD.l - 5, py(P, v));
+      g.fillRect(PAD.l - 3, Math.round(py(P, v)), 3, 1);
+    }
+  }
+  function drawPCA() { panels.forEach(drawPanel); }
+  function nearestIn(P, e) {
+    const r = P.cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    let best = -1, bd = 7 * 7;
+    for (const i of byPeriod[P.k]) {
+      const s = samples[i], dx = px(P, s[S.pc]) - x, dy = py(P, s[S.pc + 1]) - y, d = dx * dx + dy * dy;
+      if (d < bd) { bd = d; best = i; }
+    }
+    return best;
+  }
+  function hoverPanel(P, e) {
+    const i = nearestIn(P, e);
+    P.cv.style.cursor = i >= 0 ? "pointer" : "";
+    if (i < 0) { hoverEl.textContent = ""; return; }
+    const s = samples[i];
+    hoverEl.textContent = `${genomeName(s)} · ${s[S.gid]} · ${placeName(s)} · ${fmt(s[S.date])} BP. Click to date it.`;
+  }
+  new ResizeObserver(drawPCA).observe(panelsEl);
+
   // ---------- render ----------
   function render() {
     document.getElementById("title").textContent = TITLES[state.step - 1];
@@ -760,6 +896,7 @@
     document.getElementById("next").disabled = state.step === 5;
     [...stepsEl.children].forEach((b, k) => b.setAttribute("aria-current", k + 1 === state.step ? "step" : "false"));
     drawFigure();
+    drawPCA();
     const h = new URLSearchParams({ step: state.step, genome: samples[state.i][S.gid] });
     if (state.step === 5 && state.alt) h.set("at", `${state.alt.lat.toFixed(2)},${state.alt.lon.toFixed(2)}`);
     history.replaceState(null, "", "#" + h.toString());

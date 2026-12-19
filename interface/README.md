@@ -5,6 +5,7 @@ Split into two modes:
 1. **Static GitHub Pages explorer (`docs/index.html`)**: runs entirely in the browser.
    - Follows the five-slide Motya walkthrough (findspot, likelihood, prior, posterior, another place), then any of the 4,238 radiocarbon-dated genomes.
    - Held out like the report: each genome is read through a GP field and spatial prior fit without its site fold. At the true findspot the page uses the exact held-out likelihood, so its medians and intervals match `results/oof_predictions.parquet`; a moved pin reads the same fold's field from a 1° x 250-year grid.
+   - Extra genomes that were never in training (e.g. a consumer genome) go in `interface/extra_genomes.json`: five PCs from `gpbayes.consumer.project_consumer`, a findspot and labels, never genotypes. They are read through a field fit on all 4,238 dated genomes (fold 5).
    - Rebuild: `uv run gpbayes interface` (runs `export_fields.py` if the fold fields are missing, then `build.py`). Check against the report with `uv run python interface/verify_explorer.py`.
    - Enable GitHub Pages on `main` → `/docs` to publish at `tyrekosi.github.io/ml4fg`.
 

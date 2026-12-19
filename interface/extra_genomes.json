@@ -1,0 +1,23 @@
+[
+  {
+    "gid": "Me",
+    "name": "(Personal) Me!",
+    "note": "Done for fun with an average of my parents' home towns",
+    "place": "Near the Lebanon–Syria border",
+    "lat": 34.8,
+    "lon": 36.1,
+    "pcs": [
+      41.29,
+      -10.076,
+      13.943,
+      10.411,
+      4.903
+    ],
+    "alt": {
+      "name": "Prague",
+      "lat": 50.08,
+      "lon": 14.42
+    },
+    "short": "Me!"
+  }
+]
