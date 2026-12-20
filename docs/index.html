@@ -1004,7 +1004,7 @@
     return m;
   })();
   let whereField = null, whereFold = "";
-  whereT.addEventListener("input", drawWhere);
+  whereT.addEventListener("input", queueWhere);
   async function updateWhere(resetDate) {
     const s = samples[state.i];
     if (resetDate) {
@@ -1093,17 +1093,31 @@
     }
     whereMarks.style.height = `${20 + Math.max(0, rows.length - 1) * 17}px`;
   }
+  // The map redraws on every slider step, so everything reusable is kept here rather than reallocated.
+  const WC = { ll: null, rel: null, mass: null, off: null, octx: null, img: null, iw: 0, ih: 0,
+               j0: null, wj: null, lp: null, lpKey: "", dots: null, dotsKey: "" };
+  // The field is only defined on a 76x41 grid, so shading every device pixel in JS is wasted work: shade a
+  // modest supersample of the grid and let the GPU do the last bilinear step when the image is drawn scaled.
+  const SS = 8;
+  let whereRAF = 0;
+  function queueWhere() {
+    if (whereRAF) return;                       // coalesce a burst of input events into one frame
+    whereRAF = requestAnimationFrame(() => { whereRAF = 0; drawWhere(); });
+  }
   function drawWhere() {
     const t = toBP();
     whereT.setAttribute("aria-valuetext", `${fmt(t)} BP`);
     const dpr = window.devicePixelRatio || 1, r = whereCv.getBoundingClientRect();
     if (!r.width || !whereField) return;
-    whereCv.width = Math.round(r.width * dpr); whereCv.height = Math.round(r.height * dpr);
+    const cw = Math.round(r.width * dpr), ch = Math.round(r.height * dpr);
+    if (whereCv.width !== cw || whereCv.height !== ch) { whereCv.width = cw; whereCv.height = ch; }
     const g = whereCv.getContext("2d");
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, r.width, r.height);
     const s = samples[state.i], pcs = s.slice(S.pc, S.pc + nPC), ti = Math.round((t - meta.t[0]) / tStep);
-    const F = whereField, ll = new Float64Array(nLat * nLon).fill(-Infinity);
+    const F = whereField, nC = nLat * nLon;
+    if (!WC.ll) { WC.ll = new Float64Array(nC); WC.rel = new Float64Array(nC); WC.mass = new Float64Array(nC); }
+    const ll = WC.ll; ll.fill(-Infinity);
     let mx = -Infinity;
     for (let c = 0; c < nLat * nLon; c++) {
       if (!supported[c]) continue;
@@ -1118,7 +1132,7 @@
       ll[c] = v; if (v > mx) mx = v;
     }
     // relative fit (softened so more than the single best cell reads), and the normalised mass for the contour
-    const rel = new Float64Array(nLat * nLon), mass = new Float64Array(nLat * nLon);
+    const rel = WC.rel, mass = WC.mass; rel.fill(0); mass.fill(0);
     let tot = 0;
     for (let c = 0; c < nLat * nLon; c++) {
       if (!supported[c]) continue;
@@ -1146,33 +1160,49 @@
       }
       return p;
     };
-    const LP = landPath();
+    const lpKey = `${x0},${y0},${pw},${ph}`;
+    if (WC.lpKey !== lpKey) { WC.lp = landPath(); WC.lpKey = lpKey; }
+    const LP = WC.lp;
     g.save();
     g.beginPath(); g.rect(x0, y0, pw, ph); g.clip();
     g.fillStyle = "#eef1f4"; g.fillRect(x0, y0, pw, ph);              // sea
     g.fillStyle = "#ffffff"; g.fill(LP, "evenodd");                    // land
 
     // Smooth shading: bilinear in both the value and the support mask, drawn at device resolution.
-    const iw = Math.round(pw * dpr), ih = Math.round(ph * dpr);
-    const img = g.createImageData(iw, ih), px = img.data;
+    const iw = Math.min(Math.round(pw * dpr), nLon * SS), ih = Math.min(Math.round(ph * dpr), nLat * SS);
+    if (WC.iw !== iw || WC.ih !== ih) {
+      WC.off = document.createElement("canvas"); WC.off.width = iw; WC.off.height = ih;
+      WC.octx = WC.off.getContext("2d");
+      WC.img = WC.octx.createImageData(iw, ih);
+      WC.j0 = new Int32Array(iw); WC.wj = new Float64Array(iw);
+      for (let x = 0; x < iw; x++) {                        // column lookups depend only on the projection
+        const fj = lonA + (x + 0.5) / iw * (lonB - lonA) - meta.lon[0];
+        const j = Math.min(Math.max(Math.floor(fj), 0), nLon - 2);
+        WC.j0[x] = j; WC.wj[x] = Math.min(Math.max(fj - j, 0), 1);
+      }
+      WC.iw = iw; WC.ih = ih;
+    }
+    const px = WC.img.data, cj0 = WC.j0, cwj = WC.wj;
     for (let y = 0; y < ih; y++) {
       const la = latB - (y + 0.5) / ih * (latB - latA), fi = la - meta.lat[0];
       const i0 = Math.min(Math.max(Math.floor(fi), 0), nLat - 2), wi = Math.min(Math.max(fi - i0, 0), 1);
-      for (let x = 0; x < iw; x++) {
-        const lo = lonA + (x + 0.5) / iw * (lonB - lonA), fj = lo - meta.lon[0];
-        const j0 = Math.min(Math.max(Math.floor(fj), 0), nLon - 2), wj = Math.min(Math.max(fj - j0, 0), 1);
-        let v = 0, m = 0;
-        for (const [di, a] of [[0, 1 - wi], [1, wi]]) for (const [dj, b] of [[0, 1 - wj], [1, wj]]) {
-          const c = (i0 + di) * nLon + j0 + dj, w = a * b;
-          v += w * rel[c]; m += w * supported[c];
-        }
-        const o = (y * iw + x) * 4, col = cmap(v);
-        px[o] = col[0]; px[o + 1] = col[1]; px[o + 2] = col[2];
-        px[o + 3] = Math.round(255 * Math.min(1, m * 1.6));            // fade out where the field has no data
+      const rowA = i0 * nLon, rowB = rowA + nLon, ai = 1 - wi;
+      let o = y * iw * 4;
+      for (let x = 0; x < iw; x++, o += 4) {
+        const j0 = cj0[x], wj = cwj[x], aj = 1 - wj;
+        const w00 = ai * aj, w01 = ai * wj, w10 = wi * aj, w11 = wi * wj;
+        const a = rowA + j0, b = rowB + j0;
+        const v = w00 * rel[a] + w01 * rel[a + 1] + w10 * rel[b] + w11 * rel[b + 1];
+        const m = w00 * supported[a] + w01 * supported[a + 1] + w10 * supported[b] + w11 * supported[b + 1];
+        const u = (v < 0 ? 0 : v > 1 ? 1 : v) * 2;           // white -> #9ECAE1 -> #08519C, inlined
+        if (u < 1) { px[o] = 255 - 97 * u; px[o + 1] = 255 - 53 * u; px[o + 2] = 255 - 30 * u; }
+        else { const d = u - 1; px[o] = 158 - 150 * d; px[o + 1] = 202 - 121 * d; px[o + 2] = 225 - 69 * d; }
+        px[o + 3] = m >= 0.625 ? 255 : (255 * m * 1.6 + 0.5) | 0;  // fade out where the field has no data
       }
     }
-    const off = document.createElement("canvas");
-    off.width = iw; off.height = ih; off.getContext("2d").putImageData(img, 0, 0);
+    WC.octx.putImageData(WC.img, 0, 0);
+    const off = WC.off;
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
     g.drawImage(off, x0, y0, pw, ph);
 
     // 50% of the probability mass over place
@@ -1184,8 +1214,19 @@
     g.stroke(); g.setLineDash([]);
 
     g.strokeStyle = "rgba(0,0,0,0.42)"; g.lineWidth = 0.7; g.stroke(LP);   // coastline
-    g.fillStyle = "rgba(0,0,0,0.3)";
-    for (const [la, lo] of meta.sites) { g.beginPath(); g.arc(X(lo), Y(la), 0.8, 0, 6.2832); g.fill(); }
+    // 1,515 dots, fixed unless the projection moves. Cached as a rendered layer rather than one path, so
+    // overlapping dots still compound into darker clusters the way separate fills do: that shows sampling density.
+    const dotsKey = `${lpKey},${dpr}`;
+    if (WC.dotsKey !== dotsKey) {
+      const dc = document.createElement("canvas");
+      dc.width = Math.max(1, Math.round(pw * dpr)); dc.height = Math.max(1, Math.round(ph * dpr));
+      const dg = dc.getContext("2d");
+      dg.setTransform(dpr, 0, 0, dpr, -x0 * dpr, -y0 * dpr);
+      dg.fillStyle = "rgba(0,0,0,0.3)";
+      for (const [la, lo] of meta.sites) { dg.beginPath(); dg.arc(X(lo), Y(la), 0.8, 0, 6.2832); dg.fill(); }
+      WC.dots = dc; WC.dotsKey = dotsKey;
+    }
+    g.drawImage(WC.dots, x0, y0, pw, ph);
     g.beginPath(); g.arc(X(s[S.lon]), Y(s[S.lat]), 5, 0, 6.2832);
     g.fillStyle = "#D62728"; g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 1.4; g.stroke();
     g.restore();
@@ -1228,6 +1269,7 @@
     g.fillText("the mass", cbx + cbw + 7, y0 + cbh + 34);
   }
   new ResizeObserver(() => { drawWhere(); layoutMarks(); }).observe(whereCv);
+
   let whereGenome = -1;
 
   // ---------- ancestry models: the report's NNLS split, then accepted qpAdm models (studies/qpadm) ----------
