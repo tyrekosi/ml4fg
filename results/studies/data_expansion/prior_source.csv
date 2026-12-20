@@ -1,0 +1,5 @@
+arm,MAE,MedAE,RMSE,within500,over1000,cov90,width90,CRPS
+field radiocarbon | prior radiocarbon (report),858.5,502.0,1333.6,49.9,29.8,76.3,2783.0,636.0
+field + contextual | prior + contextual,881.2,519.0,1366.3,48.7,29.2,76.6,2715.3,651.6
+field + contextual | prior radiocarbon,852.5,497.0,1335.7,50.1,29.1,76.0,2714.5,641.0
+field radiocarbon | prior + contextual,862.9,514.0,1322.2,49.2,28.9,78.1,2807.6,637.6

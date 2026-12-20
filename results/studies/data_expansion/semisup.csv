@@ -1,0 +1,4 @@
+arm,train_median,tested,MAE,MedAE,RMSE,within500,over1000,cov90,width90,CRPS
+direct only (report),3395,4238,858.5,502.0,1333.6,49.9,29.8,76.3,2783.0,636.0
++ contextual,7355,4238,881.2,519.0,1366.3,48.7,29.2,76.6,2715.3,651.6
+"+ contextual, weighted",7355,4238,881.8,518.0,1364.9,48.8,29.3,76.4,2710.4,652.1

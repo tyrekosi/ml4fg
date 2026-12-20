@@ -55,3 +55,64 @@ Both are now in `data/aadr/`, checksum-verified against the release's `md5sum` f
   to 355,855 (+12%), despite 63% more positions, because the extra sites are not on consumer arrays.
 - **Where the gain is real: f-statistics.** qpAdm on 1240K gets 4.2x the SNPs with no basis involved; for a
   consumer genome that is 317,866 usable SNPs instead of 50,475 (see studies/qpadm, `levant_1240k`).
+
+## Does more data actually help? (expansion study)
+
+```sh
+python studies/data_expansion/extend_box.py 90   # project genomes east of 60E onto the report's basis
+python studies/data_expansion/expand_cv.py       # seven arms, site-grouped CV            (~15 min)
+python studies/data_expansion/prior_source.py    # is it the field or the prior?          (~7 min)
+python studies/data_expansion/best_config.py     # paired significance test               (~7 min)
+```
+
+Two expansions need no new downloads: the **4,418 contextually dated genomes** already sitting in
+`data/processed/features.parquet` unused, and **1,526 genomes east of the report's 60 E bound** (827
+radiocarbon), projected onto the report's own basis with the same lsqproject. Together they would more than
+double the 4,238 the model trains on. Every arm below is scored on the **same held-out radiocarbon genomes**.
+
+| arm | train | MAE | MedAE | within 500 y | cov90 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| report: radiocarbon, 60 E box | 3,395 | **858.5** | 502 | 49.9% | 76.3 |
+| + radiocarbon east to 90 E | 4,131 | 865.8 | 523 | 48.7% | 78.0 |
+| + everything east to 90 E | 4,774 | 872.2 | 526 | 48.3% | 79.1 |
+| + contextual (stated sigma) | 7,355 | 881.2 | 519 | 48.7% | 76.6 |
+| + contextual, sigma x5 | 7,355 | 881.8 | 530 | 48.1% | 75.7 |
+| + contextual, sigma x20 | 7,355 | 875.2 | 527 | 48.1% | 75.5 |
+| + everything | 8,771 | 881.4 | 534 | 48.0% | 78.7 |
+
+**Every expansion makes dating worse.** Downweighting contextual dates converges back towards the baseline
+rather than beating it, which is what it looks like when data carries no usable signal rather than merely
+noisy signal.
+
+### Why: the prior, not the field
+
+`GPBayes.posterior("spatial")` multiplies the field's likelihood by `spatial_log_prior`, a kernel density over
+**the training set's dates** near the target. The contextual genomes are not spread evenly in time -- against
+the radiocarbon set they are +415% in 0-1k BP and +222% in 1-2k BP -- so training on them drags the prior
+towards recent dates regardless of what they do for the field. Fitting the field and the prior on different
+subsets separates the two:
+
+| field | prior | MAE |
+| --- | --- | ---: |
+| radiocarbon | radiocarbon | 858.5 |
+| + contextual | + contextual | 881.2 |
+| **+ contextual** | **radiocarbon** | **852.5** |
+| radiocarbon | + contextual | 862.9 |
+
+The contextual genomes **improve the field and damage the prior**, and the damage wins.
+
+### But the improvement is not real
+
+852.5 against 858.5 is 0.7%. Paired on the same genomes, bootstrapping over the 1,472 sites rather than over
+genomes (errors are correlated within a site):
+
+> MAE change **-6.0 y, 95% CI [-29.4, +16.9]**, Wilcoxon p = 0.26, better on **42%** of genomes.
+
+The mean improved while the median genome got slightly worse. It is noise.
+
+### Conclusion
+
+Doubling the training data changes nothing, so **the bottleneck is not data volume**. The model's own
+calibration is a more promising target: its nominal 90% intervals hold the truth 76-78% of the time in every
+arm above. Worth noting for anyone extending this: the date prior is sensitive to *what the training set is
+made of*, not just how large it is, and any expansion has to be checked against the prior as well as the field.
