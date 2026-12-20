@@ -95,10 +95,47 @@ is a different kind of result.
 the objective is being driven by a few catastrophic genomes and simply wants the heaviest tail available.
 The maximum-likelihood nu (~7.5, interior and stable across folds) is the one to use.
 
-## Remaining gap
+## The rest of the gap is in the prior, and how much so depends on the split
 
-Coverage is better but still not nominal: 80.3% against 90%, and it degrades with level (cov50 47.3,
-cov80 71.0, cov90 80.3). The residual miscalibration is still in the tail. Worth trying next: a per-genome
-scale driven by SNP count (`pipeline/06`'s `hetero` variant tries this on its own and does not help, but it
-has not been combined with the Student-t), and checking whether the date prior rather than the likelihood
-carries the rest -- the expansion study showed the prior is a bigger lever on this model than it looks.
+With the rescaled Student-t held fixed, the *flat* prior gives 85.1% coverage and the spatial prior 80.3%:
+the spatial prior buys 30 years of MAE and costs five points of coverage. Nothing about it is fitted --
+`spatial_log_prior` is a kernel density over training dates with fixed bandwidths and a uniform floor -- so
+there is no reason its sharpness should be right. `prior_weight.py` fits how far to trust it, out of fold:
+
+    posterior  ∝  likelihood  x  prior ** w
+
+| split | variant | w | MAE | cov90 | CRPS |
+| --- | --- | ---: | ---: | ---: | ---: |
+| site | base (report) | 1.00 | 825.8 | 77.8 | 613.2 |
+| site | rescaled + student-t | 1.00 | 782.2 | 80.3 | 572.4 |
+| site | + fitted prior weight | **0.76** | 781.2 | 80.4 | 572.8 |
+| study | base (report) | 1.00 | 1,084.0 | 72.6 | 780.1 |
+| study | rescaled + student-t | 1.00 | 1,070.9 | 78.2 | 746.6 |
+| study | + fitted prior weight | **0.27** | **1,043.3** | **82.0** | **721.5** |
+
+On the site split w comes out near 1 (0.70-1.08 across folds) and fitting it changes nothing. On the
+publication split it comes out at 0.27 (0.21-0.37) and is worth another 28 years of MAE and 3.9 points of
+coverage. That is the right behaviour rather than a quirk: holding out whole studies means the training
+set's dates near a place are a worse guide to the held-out study's dates, because labs differ in which
+periods and places they sample, and the fitted weight detects it. Anyone applying this model to genomes
+from a new study -- which is the realistic case -- should be downweighting the prior.
+
+**The SNP-count variance term does not help**, even combined with the Student-t (780.7 against 781.2 on
+site, 1,043.7 against 1,043.3 on study). `pipeline/06` found the same thing for it alone; it was not simply
+being held back by the Gaussian.
+
+## Where this leaves it
+
+| split | | MAE | cov90 | CRPS |
+| --- | --- | ---: | ---: | ---: |
+| site | report | 825.8 | 77.8 | 613.2 |
+| site | best here | **781.2** | 80.4 | **572.8** |
+| study | report | 1,084.0 | 72.6 | 780.1 |
+| study | best here | **1,043.3** | **82.0** | **721.5** |
+
+Coverage is still short of nominal on the site split (80.4 against 90), so some tail remains unexplained.
+Everything above is a likelihood-and-prior change on top of the report's own fitted field: no new data, and
+the GP itself is untouched. Given that doubling the training set did nothing (see `studies/data_expansion`),
+the next thing worth trying is the field rather than what is layered on it -- a non-stationary or
+non-separable space-time kernel, since the current one assumes ancestry changes at the same spatial scale in
+every millennium.
